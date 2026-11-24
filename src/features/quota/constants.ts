@@ -1,3 +1,4 @@
+import type { CardLayout } from '@/components/ui/cardLayout';
 import type { QuotaProviderType } from './providers/types';
 
 /** tab 顺序 = 旧页五分区的纵向顺序，'全部' tab 下卡片也按此分组排列。 */
@@ -8,7 +9,9 @@ export const QUOTA_TAB_ORDER: readonly QuotaProviderType[] = [
   'xai',
   'kimi',
   'devin',
+  'copilot',
   'meta',
+  'plugin',
 ];
 
 export type QuotaTabId = 'all' | QuotaProviderType;
@@ -28,6 +31,16 @@ export type QuotaViewMode = (typeof QUOTA_VIEW_MODES)[number];
 
 /** 账本每行最多铺开的窗口列数；其余窗口留在展开详情里。 */
 export const LEDGER_MAX_COLUMNS = 3;
+
+/** Card layout (Even rows / Stacked / Compact), kept in localStorage across sessions. */
+export const QUOTA_CARD_LAYOUT_KEY = 'quotaPage.cardLayout';
+
+/** Default to stacked columns so cards with banked reset grants don't stretch neighbors. */
+export const QUOTA_DEFAULT_CARD_LAYOUT: CardLayout = 'stacked';
+
+/** Column minimums and gaps for the Stacked and Compact layouts; Even rows uses `.grid`. */
+export const QUOTA_STACKED_COLUMNS = { minColumnWidth: 340, gap: 16 } as const;
+export const QUOTA_COMPACT_COLUMNS = { minColumnWidth: 260, gap: 10 } as const;
 
 /** 与 useRevealGroup 的 GROUP_MAX_TOTAL 一致：卡片级联总预算 360ms。 */
 export const CARD_ENTRANCE_BUDGET_MS = 360;

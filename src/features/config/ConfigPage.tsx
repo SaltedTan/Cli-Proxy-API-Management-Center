@@ -6,6 +6,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRevealGroup } from '@/hooks/motion';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useVisualConfig } from '@/hooks/useVisualConfig';
+import { configDraftErrorMessage } from './configDraftError';
 import { useAuthStore, useNotificationStore, useThemeStore } from '@/stores';
 import {
   CONFIG_MODE_STORAGE_KEY,
@@ -43,7 +44,6 @@ import { SectionConnectivity } from './components/sections/SectionConnectivity';
 import { SectionLogging } from './components/sections/SectionLogging';
 import { SectionNetwork } from './components/sections/SectionNetwork';
 import { SectionPayload } from './components/sections/SectionPayload';
-import { SectionQuota } from './components/sections/SectionQuota';
 import { SectionStreaming } from './components/sections/SectionStreaming';
 import styles from './ConfigPage.module.scss';
 
@@ -158,9 +158,12 @@ export function ConfigPage() {
       if (nextMode === 'source') {
         if (visualDirty) {
           // content may be an earlier local source preview, not a server readback.
-          const nextContent = applyVisualChangesToYaml(doc.content, 'draft');
-          if (nextContent !== doc.content) {
-            doc.syncContentFromVisual(nextContent);
+          try {
+            const nextContent = applyVisualChangesToYaml(doc.content, 'draft');
+            if (nextContent !== doc.content) doc.syncContentFromVisual(nextContent);
+          } catch (error) {
+            showNotification(configDraftErrorMessage(t, error), 'error');
+            return;
           }
         }
       } else if (shouldReloadVisualDraft(doc.sourceDirty, visualParseError)) {
@@ -283,19 +286,12 @@ export function ConfigPage() {
         return <SectionNetwork {...sectionProps} />;
       case 'logging':
         return <SectionLogging {...sectionProps} />;
-      case 'quota':
-        return <SectionQuota {...sectionProps} />;
       case 'streaming':
         return <SectionStreaming {...sectionProps} />;
       case 'advanced':
         return <SectionAdvanced {...sectionProps} />;
       case 'payload':
-        return (
-          <SectionPayload
-            {...sectionProps}
-            hasPayloadValidationErrors={visualHasPayloadValidationErrors}
-          />
-        );
+        return <SectionPayload {...sectionProps} />;
     }
   };
 

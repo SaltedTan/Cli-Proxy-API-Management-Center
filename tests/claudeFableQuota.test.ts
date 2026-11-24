@@ -163,7 +163,6 @@ describe('Claude Fable quota', () => {
 
     expect(windows).toEqual([fableWindow(41, legacyReset)]);
   });
-
   test('falls back to the legacy field when the modern percent is invalid', () => {
     const windows = buildClaudeQuotaWindows(
       {

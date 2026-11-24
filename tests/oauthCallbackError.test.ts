@@ -50,7 +50,10 @@ describe('OAuth callback errors', () => {
   });
 
   test('the OAuth page no longer treats every 404 as an outdated server', () => {
-    const source = readFileSync(new URL('../src/pages/OAuthPage.tsx', import.meta.url), 'utf8');
+    const source = readFileSync(
+      new URL('../src/features/oauth/hooks/useOAuthFlows.ts', import.meta.url),
+      'utf8'
+    );
     expect(source).toContain('classifyOAuthCallbackError(err)');
     expect(source).toContain("t('auth_login.oauth_callback_restart_hint'");
     expect(source).not.toContain('status === 404');

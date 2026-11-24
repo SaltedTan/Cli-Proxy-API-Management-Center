@@ -171,7 +171,7 @@ describe('plugin status polling isolation', () => {
   });
 
   test('plugin pages scope every mutation and its polling to the page and connection', () => {
-    for (const page of ['PluginsPage.tsx', 'PluginStorePage.tsx']) {
+    for (const page of ['hooks/useInstalledPlugins.ts', 'hooks/usePluginStore.ts']) {
       const source = readFileSync(
         new URL(`../src/features/plugins/${page}`, import.meta.url),
         'utf8'

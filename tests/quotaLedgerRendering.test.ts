@@ -293,8 +293,8 @@ describe('QuotaSummaryStrip', () => {
       // When the pool next grows: the soonest 5-hour reset, not the weekly one.
       expect(sessionBlock(markup)).toContain('in 2 hours');
 
-      const headline = markup.indexOf('7-day limit');
-      const session = markup.indexOf('5-hour limit');
+      const headline = markup.indexOf(en.claude_quota.seven_day);
+      const session = markup.indexOf(en.claude_quota.five_hour);
       const folded = markup.indexOf('hidden=""');
       expect(headline).toBeGreaterThan(-1);
       expect(session).toBeGreaterThan(headline);
@@ -313,7 +313,7 @@ describe('QuotaSummaryStrip', () => {
         claude('plan_max20', 90, true, 90)
       );
       const headline = headlineBlock(markup);
-      expect(headline).toContain('7-day limit');
+      expect(headline).toContain(en.claude_quota.seven_day);
       expect(headline).toContain('<span>420%</span>');
       expect(headline).toContain('of 1600%');
       expect(headline).toContain(
