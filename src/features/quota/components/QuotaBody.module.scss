@@ -160,12 +160,48 @@
   background: var(--viz-failure);
 }
 
+/* ---------- Row tiers ----------
+ * Bodies mark account-wide windows `primary` and per-model ones `scoped`
+ * (Claude: 5-hour and 7-day vs Opus/Sonnet/…). Primary rows get the larger
+ * figure and a thicker track so the two limits that gate everything are found
+ * first; scoped rows recede to a single quiet line each. */
+
+.quotaRow[data-quota-tier='primary'] {
+  gap: 6px;
+
+  .quotaModel {
+    font-size: 13px;
+    color: var(--text-primary);
+  }
+
+  .quotaPercent {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.01em;
+  }
+
+  .quotaBar {
+    height: 8px;
+  }
+}
+
+.quotaRow[data-quota-tier='scoped'] {
+  .quotaModel {
+    font-weight: 500;
+  }
+
+  .quotaBar {
+    height: 4px;
+  }
+}
+
 /* ---------- Antigravity 分组 ---------- */
 
 .antigravityQuotaGroup {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 9px;
 
   & + & {
     margin-top: 3px;
@@ -232,6 +268,18 @@
   .quotaModel {
     width: auto;
     @include text-ellipsis;
+  }
+
+  .quotaRow[data-quota-tier='primary'] {
+    gap: 4px;
+
+    .quotaPercent {
+      font-size: 13px;
+    }
+
+    .quotaBar {
+      height: 6px;
+    }
   }
 
   // Keep status/error notices visible: they can warn that displayed quotas are stale.

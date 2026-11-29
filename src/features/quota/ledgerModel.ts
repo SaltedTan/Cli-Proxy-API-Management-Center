@@ -164,6 +164,46 @@ export function buildLedgerColumns(snapshots: readonly (LedgerSnapshot | null)[]
   return [...columns.values()];
 }
 
+/**
+ * The columns a group's rows draw, in reading order.
+ *
+ * A provider that says which windows gate the whole credential (Claude) reads
+ * most naturally shortest gate first — the 5-hour session, then the 7-day
+ * limit — followed by each model's own limit and anything else it reports, so
+ * the two meters that stop every request are always the first two columns.
+ * Providers that do not say keep the extractor's order, headline first.
+ *
+ * `hidden` counts, per snapshot, the windows that did not get a column; they
+ * stay reachable in the row's expanded detail.
+ */
+export function buildLedgerRowColumns(
+  snapshots: readonly (LedgerSnapshot | null)[],
+  maxColumns: number
+): { columns: LedgerColumn[]; hidden: number[] } {
+  const all = buildLedgerColumns(snapshots);
+  const account = all
+    .map((column, index) => ({ column, index }))
+    .filter(({ column }) => column.scope === 'account')
+    .sort(
+      (a, b) =>
+        (a.column.periodHours ?? Infinity) - (b.column.periodHours ?? Infinity) || a.index - b.index
+    )
+    .map(({ column }) => column);
+  const rest = all.filter((column) => column.scope !== 'account');
+  const ordered =
+    account.length === 0
+      ? all
+      : [...account, ...rest.filter(isModelWindow), ...rest.filter((c) => !isModelWindow(c))];
+  const columns = ordered.slice(0, Math.max(0, maxColumns));
+  const shown = new Set(columns.map((column) => column.id));
+  return {
+    columns,
+    hidden: snapshots.map(
+      (snapshot) => snapshot?.windows.filter((window) => !shown.has(window.id)).length ?? 0
+    ),
+  };
+}
+
 /* ---------------------------------------------------------------- summary */
 
 export interface ProviderSummaryLine {

@@ -20,6 +20,7 @@ import { resolveTimeZoneLabel } from '@/utils/time/timezone';
 import { formatDateTimeValue } from '@/utils/format';
 import { useNow } from '@/hooks/useNow';
 import { QuotaMeter } from '../../components/QuotaMeter';
+import { healthScope } from '../../health';
 import { formatPercent } from '../../ledgerModel';
 import { PacedMeter, QuotaRowPace } from '../../components/QuotaPace';
 import { QuotaResetLabel } from '../../components/QuotaResetLabel';
@@ -194,6 +195,7 @@ export function CodexQuotaBody({
             <div
               key={window.id}
               className={classes.quotaRow}
+              data-quota-tier={healthScope('codex', window) === 'account' ? 'primary' : 'scoped'}
               title={soon ? t('quota_management.soonest_row_hint') : undefined}
             >
               <div className={classes.quotaRowHeader}>

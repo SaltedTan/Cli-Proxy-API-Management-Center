@@ -6,7 +6,6 @@ import styles from './QuotaHeader.module.scss';
 export type QuotaHeaderProps = {
   totalCount: number;
   loadedCount: number;
-  attentionCount: number;
   refreshing: boolean;
   disableControls: boolean;
   onRefreshAll: () => void;
@@ -18,6 +17,7 @@ export type QuotaHeaderProps = {
 /**
  * 额度页头部：标题领衔 + ▍mono 遥测 meta 行 + 墨色药丸「刷新全部」。
  * 与凭证库头部同语汇（无 eyebrow —— ▍游标挂在 meta 行开头）。
+ * meta 行只报全量规模（凭证数 / 已加载数）；按状态的细分在 KPI 条里。
  *
  * 入场：三处 `data-reveal` 交给页面壳的 useRevealGroup 统一编排
  * （标题 0ms → meta 70ms → 动作 140ms → tabs 210ms）。
@@ -26,7 +26,6 @@ export function QuotaHeader(props: QuotaHeaderProps) {
   const {
     totalCount,
     loadedCount,
-    attentionCount,
     refreshing,
     disableControls,
     onRefreshAll,
@@ -53,16 +52,6 @@ export function QuotaHeader(props: QuotaHeaderProps) {
           <span className={loadedCount > 0 ? styles.metaLoaded : styles.metaMuted}>
             {t('quota_management.meta_loaded', { count: displayLoadedCount })}
           </span>
-          {attentionCount > 0 && (
-            <>
-              <span className={styles.metaDot} aria-hidden="true">
-                ·
-              </span>
-              <span className={styles.metaAttention}>
-                {t('quota_management.meta_attention', { count: attentionCount })}
-              </span>
-            </>
-          )}
         </p>
       </div>
       <div className={styles.actions} data-reveal>

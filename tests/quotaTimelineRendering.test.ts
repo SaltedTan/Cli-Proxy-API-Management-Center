@@ -197,6 +197,93 @@ describe('QuotaTimeline rendering', () => {
   });
 });
 
+describe('QuotaTimeline pace', () => {
+  // Wed 07/29 12:00. A 7-day window resetting Mon 08/03 00:00 opened Mon 07/27
+  // 00:00, so 2.5 of its 7 days (~36%) have elapsed.
+  const ELAPSED_PERCENT = (2.5 / 7) * 100;
+  const renderLane = (usedPercent: number, extra: Record<string, unknown> = {}) =>
+    renderToStaticMarkup(
+      createElement(QuotaTimeline, {
+        ...baseProps,
+        ...extra,
+        quotaFor: () => ({
+          status: 'success',
+          windows: [
+            {
+              id: 'seven-day',
+              label: '7-day',
+              usedPercent,
+              resetAtMs: new Date(2026, 7, 3, 0).getTime(),
+              periodHours: 168,
+            },
+          ],
+        }),
+      })
+    );
+
+  test('states what is left and the pace in words in the lane head', async () => {
+    await i18n.changeLanguage('en');
+    const over = renderLane(70);
+    const under = renderLane(10);
+    const onPace = renderLane(ELAPSED_PERCENT);
+    const usedUp = renderLane(100);
+    const sliver = renderLane(99.6);
+
+    expect(over).toContain('30% left');
+    expect(over).toMatch(/data-pace="over"[^>]*>34% over pace</);
+    expect(over).toContain('title="70% used with 36% of the window elapsed"');
+    expect(under).toContain('90% left');
+    expect(under).toMatch(/data-pace="under"[^>]*>26% under pace</);
+    expect(onPace).toMatch(/data-pace="on"[^>]*>On pace</);
+    expect(usedUp).toContain('0% left');
+    expect(usedUp).toMatch(/data-pace="used_up"[^>]*>Used up</);
+    // 0.4% left still serves requests: a sliver, not used up.
+    expect(sliver).toContain('&lt;1% left');
+    expect(sliver).toMatch(/data-pace="over"/);
+  });
+
+  test('draws the gap between usage and the clock only when the lane is off pace', () => {
+    expect(renderLane(70)).toContain('data-kind="over"');
+    expect(renderLane(10)).toContain('data-kind="under"');
+    expect(renderLane(ELAPSED_PERCENT)).not.toContain('data-kind=');
+  });
+
+  test('labels the now line once, and only while now is on screen', async () => {
+    await i18n.changeLanguage('en');
+    const label = `>${i18n.t('quota_management.windows_now')}</span>`;
+
+    expect(renderLane(40).split(label)).toHaveLength(2);
+    // Two weeks ahead, the current moment is off the left edge.
+    expect(renderLane(40, { initialOffset: 2 })).not.toContain(label);
+  });
+
+  test('explains every bar style in the legend', async () => {
+    await i18n.changeLanguage('en');
+    const markup = renderLane(70);
+    const legend = markup.slice(markup.lastIndexOf('<footer'));
+
+    for (const key of ['current', 'used', 'over', 'under', 'upcoming', 'elapsed', 'reset_credit']) {
+      expect(legend).toContain(i18n.t(`quota_management.windows_legend_${key}`));
+    }
+  });
+
+  test('renders the host fallback while nothing can be charted, and the footer once it can', () => {
+    const fallback = createElement('p', { 'data-testid': 'fallback' }, 'nothing yet');
+    const footer = createElement('p', { 'data-testid': 'footer' }, 'load the rest');
+
+    const empty = renderToStaticMarkup(
+      createElement(QuotaTimeline, { ...baseProps, quotaFor: () => undefined, fallback, footer })
+    );
+    expect(empty).toBe('<p data-testid="fallback">nothing yet</p>');
+
+    const charted = renderLane(40, { fallback, footer });
+    expect(charted).toContain('<p data-testid="footer">load the rest</p>');
+    expect(charted).not.toContain('data-testid="fallback"');
+    // The host footer follows the legend rather than replacing it.
+    expect(charted.indexOf('data-testid="footer"')).toBeGreaterThan(charted.lastIndexOf('<footer'));
+  });
+});
+
 describe('QuotaTimeline chart note', () => {
   const render = (initialMode: 'weekly' | 'session', periodHours: number, resetAtMs: number) =>
     renderToStaticMarkup(

@@ -67,6 +67,26 @@ export function resolveXaiCardTier(billing: XaiBillingSummary): QuotaCardTier {
   return 'standard';
 }
 
+/**
+ * 任意 provider 的额度状态 → 套餐档位，供账本行等不渲染 provider body 的地方
+ * 给套餐徽章上色。按结构读取：各家把套餐放在不同字段里，规则与各自 body 一致。
+ */
+export function resolveQuotaCardTier(provider: string, quota: unknown): QuotaCardTier {
+  if (!quota || typeof quota !== 'object') return 'standard';
+  const state = quota as {
+    planType?: string | null;
+    planName?: string | null;
+    subscription?: { plan?: string | null } | null;
+    billing?: XaiBillingSummary | null;
+  };
+  if (provider === 'claude') return resolveClaudeCardTier(state.planType);
+  if (provider === 'codex') return resolveCodexCardTier(state.planType);
+  if (provider === 'kimi') return resolveKimiCardTier(state.planName);
+  if (provider === 'antigravity') return resolveAntigravityCardTier(state.subscription?.plan);
+  if (provider === 'xai') return state.billing ? resolveXaiCardTier(state.billing) : 'standard';
+  return 'standard';
+}
+
 /** 档位对应的套餐文字样式。 */
 export function planValueClassForTier(tier: QuotaCardTier, classes: QuotaClassMap): string {
   if (tier === 'flagship') return classes.elitePlanValue;

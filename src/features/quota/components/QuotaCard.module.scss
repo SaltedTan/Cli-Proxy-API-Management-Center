@@ -85,6 +85,72 @@
   @include text-ellipsis;
 }
 
+/* ---------- 头部右侧：健康 chip + 图标动作 ----------
+ * 每张卡同一位置同一顺序（chip → 刷新 → 展开），整列卡片沿右缘即可扫读状态。
+ * chip 本身是共享组件（QuotaHealthChip），账本行用的是同一个。 */
+
+.headHealth {
+  flex: none;
+  margin-left: auto;
+}
+
+.headAction {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out),
+    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    border-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
+
+  svg {
+    display: block;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+  }
+}
+
+/* 两个图标动作并排时收紧间距，读作一组 */
+.headAction + .headAction {
+  margin-left: -5px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .headAction:hover:not(:disabled) {
+    border-color: var(--border-color);
+    background: color-mix(in srgb, var(--bg-tertiary) 55%, transparent);
+    color: var(--text-primary);
+  }
+}
+
+/* 耗尽 / 出错的卡片：边框带一点失败色，整列里一眼可辨；其余状态不染卡面 */
+.card[data-health='exhausted'],
+.card[data-health='error'] {
+  border-color: color-mix(in srgb, var(--viz-failure) 34%, var(--border-color));
+}
+
 /* ---------- Compact layout: glance card and its details toggle ---------- */
 
 .cardGlance {
@@ -97,42 +163,12 @@
 }
 
 .glanceToggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-left: auto;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: none;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  transition:
-    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
-    border-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
-
   svg {
-    display: block;
     transition: transform var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
   }
 
   &[aria-expanded='true'] svg {
     transform: rotate(180deg);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 1px;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .glanceToggle:hover {
-    border-color: var(--border-color);
-    color: var(--text-primary);
   }
 }
 
@@ -279,8 +315,11 @@
 
 /* ---------- footer 动作 ---------- */
 
+/* Pinned to the card's bottom edge: in the Even rows layout cards stretch to
+   the row's height, and actions that float mid-card make the row ragged. */
 .actionRow {
   display: flex;
+  margin-top: auto;
   justify-content: flex-end;
   gap: 6px;
   flex-wrap: wrap;
@@ -344,13 +383,14 @@
   .card,
   .idleBody,
   .actionPill,
-  .glanceToggle,
+  .headAction,
   .glanceToggle svg {
     transition: none;
   }
 
   .idleBody:active:not(:disabled),
-  .actionPill:active:not(:disabled) {
+  .actionPill:active:not(:disabled),
+  .headAction:active:not(:disabled) {
     transform: none;
   }
 

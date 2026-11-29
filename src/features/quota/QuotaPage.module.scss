@@ -21,6 +21,8 @@
   min-width: 0;
 }
 
+/* tabs → KPI 条 → 工具栏：三层自上而下收窄范围（提供商 → 状态 → 搜索 / 排序 / 视图） */
+
 /* 提供商导航独占一行，保留原生横向滚动。 */
 
 .tabsRow {
@@ -34,11 +36,6 @@
     flex: 1 1 auto;
     min-width: 0;
   }
-}
-
-.view {
-  flex: 0 0 auto;
-  min-width: 132px;
 }
 
 .toolbar {
@@ -155,7 +152,83 @@
   }
 }
 
+/* ---------- 视图切换（账本 / 卡片 / 时间线）----------
+ * 与旁边的 CardLayoutSwitch 同一外形（胶囊、选中项浮起），但带文字标签：
+ * 这是页面主内容的切换，不是排版偏好，不能只靠图标。 */
+
+.viewSwitch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: $radius-full;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+}
+
+.viewOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: $radius-full;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    box-shadow var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out);
+
+  svg {
+    display: block;
+    flex: none;
+  }
+
+  &[aria-checked='true'] {
+    color: var(--text-primary);
+    background: var(--floating-surface, var(--bg-primary));
+    box-shadow: var(--shadow);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -1px;
+  }
+}
+
+/* 时间线下方：本页尚未加载、因此没有泳道的凭证，一键补齐 */
+.timelineNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 9px 12px;
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .viewOption:hover:not([aria-checked='true']) {
+    color: var(--text-primary);
+  }
+
   .clearSearch:hover,
   .sort button[aria-haspopup='listbox']:hover {
     background: var(--bg-tertiary);
@@ -164,7 +237,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clearSearch:active {
+  .viewOption {
+    transition: none;
+  }
+
+  .clearSearch:active,
+  .viewOption:active {
     transform: none;
   }
 }
@@ -182,6 +260,11 @@
 
   .sort button[aria-haspopup='listbox'] {
     height: 40px;
+  }
+
+  .viewControls {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
   }
 }
 

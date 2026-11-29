@@ -6,6 +6,7 @@ import {
   resolveClaudeCardTier,
   resolveCodexCardTier,
   resolveKimiCardTier,
+  resolveQuotaCardTier,
   resolveXaiCardTier,
 } from '@/features/quota/cardTier';
 import { QUOTA_CLASS_KEYS, bindQuotaClasses } from '@/features/quota/types';
@@ -109,5 +110,30 @@ describe('quota plan tier ladder', () => {
     expect(planValueClassForTier('flagship', classes)).toBe('elitePlanValue');
     expect(planValueClassForTier('premium', classes)).toBe('premiumPlanValue');
     expect(planValueClassForTier('standard', classes)).toBe('codexPlanValue');
+  });
+});
+
+describe('resolveQuotaCardTier', () => {
+  test('reads each provider state where its body reads the plan', () => {
+    expect(resolveQuotaCardTier('claude', { planType: 'plan_max20' })).toBe('flagship');
+    expect(resolveQuotaCardTier('claude', { planType: 'plan_max5' })).toBe('premium');
+    expect(resolveQuotaCardTier('claude', { planType: 'plan_pro' })).toBe('standard');
+    expect(resolveQuotaCardTier('codex', { planType: 'pro' })).toBe(resolveCodexCardTier('pro'));
+    expect(resolveQuotaCardTier('kimi', { planName: 'Allegro' })).toBe('flagship');
+    expect(resolveQuotaCardTier('antigravity', { subscription: { plan: 'ultra-lite' } })).toBe(
+      'premium'
+    );
+    expect(
+      resolveQuotaCardTier('xai', {
+        billing: billing({ monthlyLimitCents: XAI_SUPERGROK_HEAVY_LIMIT_CENTS }),
+      })
+    ).toBe('flagship');
+  });
+
+  test('a provider without tiers, or a state without a plan, is standard', () => {
+    expect(resolveQuotaCardTier('copilot', { data: { plan: 'business' } })).toBe('standard');
+    expect(resolveQuotaCardTier('claude', undefined)).toBe('standard');
+    expect(resolveQuotaCardTier('claude', { status: 'idle' })).toBe('standard');
+    expect(resolveQuotaCardTier('xai', { billing: null })).toBe('standard');
   });
 });

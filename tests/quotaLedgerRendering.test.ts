@@ -554,21 +554,57 @@ describe('ledger source contracts', () => {
     expect(ledgerStyles).toContain('@container (max-width: 720px)');
   });
 
-  test('model lanes are titled for assistive tech and collapse in narrow containers', () => {
-    expect(ledger).toContain('buildQuotaLanes(snapshot, now)');
-    expect(ledger).toContain('<LaneHeadRow columns={laneColumns} />');
-    expect(ledger).toContain('aria-hidden="true"');
-    expect(ledger).toContain('<span className={styles.laneTitle}>{title}</span>');
-    expect(ledger).toContain('aria-labelledby={labelId}');
-    // Lanes stack below 960px, ahead of the general 720px collapse, so they never get squeezed.
+  test('columns are titled once above the rows and again in every cell for assistive tech', () => {
+    expect(ledger).toContain('<ColumnHeadRow columns={columns} />');
+    // The head row is decorative; each cell names its own window.
+    expect(ledger).toMatch(/styles\.columnHead\}`\} aria-hidden="true"/);
+    expect(ledger).toMatch(/<span className=\{styles\.cellLabel\} title=\{window\.label\}>/);
+    // Rows stack below 960px, ahead of the general 720px collapse, so cells never get squeezed.
     const middle = ledgerStyles.indexOf('@container (max-width: 960px)');
     const narrow = ledgerStyles.indexOf('@container (max-width: 720px)');
     expect(middle).toBeGreaterThan(-1);
     expect(middle).toBeLessThan(narrow);
     const stacked = ledgerStyles.slice(middle, narrow);
-    expect(stacked).toContain('.laneHead {');
-    expect(stacked).toContain('.laneTitle {');
+    // There the head row goes and the cells' own titles show instead.
+    expect(stacked).toContain('.columnHead {');
+    expect(stacked).toContain('.cellLabel {');
     expect(stacked).toContain('.laneRow .identity {');
+  });
+
+  test('every window cell states what is left, its countdown, the tick and the pace in words', () => {
+    const cell = ledger.slice(
+      ledger.indexOf('function WindowCell'),
+      ledger.indexOf('const LANE_STATUS_CLASS')
+    );
+    expect(cell).toContain("t('quota_management.ledger_left')");
+    expect(cell).toContain('displayPercent(window.remaining)');
+    expect(cell).toContain('<PaceMark pace={knownPace} classes={paceStyles} />');
+    expect(cell).toContain('<PaceVerdict');
+    // One pace model for the cell, the lanes and the health filter.
+    expect(ledger).toContain("from '../paceModel'");
+    expect(ledger).not.toContain("from '../pace'");
+  });
+
+  test('model lanes are a labelled list of words under the meters', () => {
+    expect(ledger).toContain('buildQuotaLanes(snapshot, now)');
+    expect(ledger).toContain('<LaneStrip lanes={lanes} columns={laneColumns} now={now} />');
+    expect(ledger).toContain('aria-labelledby={labelId}');
+    expect(ledger).toContain("t('quota_management.ledger_lanes_label')");
+    expect(ledger).toContain('className={styles.laneTitle}');
+    // Lanes saying the same thing share one entry; an open lane keeps its outlook on a tooltip.
+    expect(ledger).toContain('groupLaneReadings(');
+    expect(ledger).toContain("const quiet = status === 'open'");
+  });
+
+  test('identity carries the plan badge and the health chip the KPI strip counts', () => {
+    expect(ledger).toContain(
+      'planValueClassForTier(resolveQuotaCardTier(entry.type, quota), quotaClasses)'
+    );
+    expect(ledger).toContain('<QuotaHealthChip status={health.status} />');
+    expect(page).toContain('healthFor={healthFor}');
+    // The same chip heads every card.
+    const card = readFileSync('src/features/quota/components/QuotaCard.tsx', 'utf8');
+    expect(card).toContain('<QuotaHealthChip');
   });
 
   test('page joins the proxy pauses and credential availability into ledger snapshots', () => {
@@ -600,6 +636,30 @@ describe('ledger source contracts', () => {
     expect(page).toContain("readQuotaUiState()?.view ?? 'ledger'");
     expect(page).toContain('readQuotaUiState()?.showEmails ?? false');
     expect(page).toContain('maskEmails={!showEmails}');
+  });
+
+  test('page offers three views over one list, with the card layout switch on cards only', () => {
+    expect(page).toContain('<QuotaViewSwitch value={view} onChange={handleViewChange} />');
+    expect(page).toContain(
+      "{view === 'cards' && <CardLayoutSwitch value={layout} onChange={handleLayoutChange} />}"
+    );
+    // Ledger, timeline and cards all draw the same page of the same filtered list.
+    expect(page.match(/entries=\{pageItems\}/g)).toHaveLength(2);
+    expect(page).toContain('items={pageItems.map(');
+    // Email masking reaches every view.
+    expect(page.match(/maskEmails=\{!showEmails\}/g)).toHaveLength(2);
+    expect(page).toContain('displayNameFor={displayNameFor}');
+  });
+
+  test('page stacks pools, then the status filter, then the toolbar', () => {
+    const pools = page.indexOf('<QuotaSummaryStrip');
+    const kpi = page.indexOf('<QuotaKpiStrip');
+    const toolbar = page.indexOf('className={styles.toolbar}');
+    expect(pools).toBeGreaterThan(-1);
+    expect(kpi).toBeGreaterThan(pools);
+    expect(toolbar).toBeGreaterThan(kpi);
+    // Pools describe the whole provider: the status filter must not shrink them.
+    expect(page).toContain('scopedEntries.filter((entry) => entry.type === provider)');
   });
 });
 

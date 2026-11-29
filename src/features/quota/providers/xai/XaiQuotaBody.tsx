@@ -185,6 +185,7 @@ export function XaiQuotaBody({ quota, classes }: QuotaBodyProps<XaiQuotaState>) 
       {hasWeeklyData && (
         <div
           className={classes.quotaRow}
+          data-quota-tier="primary"
           title={weeklySoon ? t('quota_management.soonest_row_hint') : undefined}
         >
           <div className={classes.quotaRowHeader}>

@@ -1,6 +1,7 @@
 /**
- * Pace on screen: the even-spend tick on a quota meter and the verdict line
- * under it. Shared by the ledger cells and the card bodies.
+ * Pace on screen: the even-spend tick on a quota meter and the reading under
+ * it (`▲ 28% over pace · empty in 1 hour`). Shared by the ledger cells, the
+ * card bodies and — as words only — the timeline lanes.
  *
  * Card bodies draw provider-shaped rows rather than ledger windows, so the host
  * (QuotaCardContent) provides the credential's ledger snapshot and each row
@@ -12,9 +13,9 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNow } from '@/hooks/useNow';
-import { formatRelativeInstant } from '@/utils/quota';
-import { displayPercent, type LedgerSnapshot, type LedgerWindow } from '../ledgerModel';
+import type { LedgerSnapshot, LedgerWindow } from '../ledgerModel';
 import { computeWindowPace, type KnownPace } from '../paceModel';
+import { buildPaceReading } from '../paceReading';
 import type { PaceClassMap } from '../types';
 
 interface PaceRowContext {
@@ -54,12 +55,16 @@ function useRowPace(paceId: string) {
   return { pace, remaining: window.remaining, now, classes: context.classes };
 }
 
-/** The even-spend tick, drawn over a meter. Decorative: the verdict line carries the reading. */
+/**
+ * The even-spend tick, drawn over a meter: fill past the tick has more quota than
+ * time left, fill short of it is being spent too fast. Decorative: the reading
+ * line carries the same fact in words.
+ */
 export function PaceMark({ pace, classes }: { pace: KnownPace; classes: PaceClassMap }) {
   return (
     <span
       className={classes.paceMark}
-      style={{ left: `${pace.expectedRemaining}%` }}
+      style={{ left: `${Math.round(pace.expectedRemaining * 100) / 100}%` }}
       aria-hidden="true"
     />
   );
@@ -84,9 +89,8 @@ export function QuotaRowPace({ paceId }: { paceId: string }) {
 }
 
 /**
- * The pace verdict, plus when an over-pace window runs dry at its cycle-average
- * burn. Early in a cycle the projection is left out — a single request can make
- * it say "runs out in minutes".
+ * The pace reading as a line: a shape-coded glyph (▲ over, ▼ under, ● on pace,
+ * ■ used up — drawn by the host stylesheet), the label, and the run-out clause.
  */
 export function PaceVerdict({
   pace,
@@ -102,34 +106,25 @@ export function PaceVerdict({
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
-  const usedUp = remaining <= 0;
-  const showRunout = pace.status === 'over' && !pace.early && pace.exhaustedAtMs !== null;
-  const text = usedUp
-    ? t('quota_management.pace_used_up')
-    : showRunout
-      ? t('quota_management.pace_over_runout', {
-          relative: formatRelativeInstant(pace.exhaustedAtMs as number, now, i18n.resolvedLanguage),
-        })
-      : t(`quota_management.pace_${pace.status}`);
-  const detail = t('quota_management.pace_detail', {
-    used: displayPercent(100 - remaining),
-    elapsed: Math.round(pace.elapsedPercent),
-  });
-  const statusClass = usedUp
-    ? classes.paceUsedUp
-    : pace.status === 'over'
-      ? classes.paceOver
-      : pace.status === 'on'
-        ? classes.paceOn
-        : classes.paceUnder;
+  const { tone, label, runout, detail } = buildPaceReading(
+    t,
+    i18n.resolvedLanguage,
+    pace,
+    remaining,
+    now
+  );
+  const toneClass = {
+    used_up: classes.paceUsedUp,
+    over: classes.paceOver,
+    on: classes.paceOn,
+    under: classes.paceUnder,
+  }[tone];
 
   return (
-    <div
-      className={[classes.pace, statusClass, className].filter(Boolean).join(' ')}
-      title={detail}
-    >
+    <div className={[classes.pace, toneClass, className].filter(Boolean).join(' ')} title={detail}>
       <span className={classes.paceDot} aria-hidden="true" />
-      <span className={classes.paceText}>{text}</span>
+      <span className={classes.paceText}>{label}</span>
+      {runout && <span className={classes.paceDetail}>{runout}</span>}
       <span className={classes.srOnly}>{detail}</span>
     </div>
   );

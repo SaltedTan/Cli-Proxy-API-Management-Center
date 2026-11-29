@@ -126,7 +126,7 @@ describe('Used up means empty', () => {
 
   test('a sliver left is over pace, not used up', () => {
     const markup = verdict(weekly(0.4, 50));
-    expect(markup).toContain('Over pace');
+    expect(markup).toContain('50% over pace');
     expect(markup).not.toContain('Used up');
     expect(markup).toContain('&gt;99% used');
   });

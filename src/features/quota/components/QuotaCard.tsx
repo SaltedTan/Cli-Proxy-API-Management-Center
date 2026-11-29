@@ -1,13 +1,19 @@
-import { QuotaErrorMessage } from '@/features/quota/components/QuotaErrorMessage';
-import { ProviderArtwork } from '@/components/common/ProviderArtwork';
 /**
- * Provider quota card: identity, loading/error state, quota body, and actions.
+ * Provider quota card: identity, health, loading/error state, quota body, and actions.
  * Claude observations remain visible while refreshing or after a failed read.
+ *
+ * The header is the scan line: icon, name, health chip, refresh. Every card
+ * carries the same four in the same place, so a column of cards reads down its
+ * right edge. Only provider-specific actions (Claude banked resets, Codex
+ * quota reset) take a footer.
+ *
  * Body + footer are split into QuotaCardContent so QuotaLedger row details reuse them.
  */
 
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { QuotaErrorMessage } from '@/features/quota/components/QuotaErrorMessage';
+import { ProviderArtwork } from '@/components/common/ProviderArtwork';
 import { IconChevronDown, IconRefreshCw } from '@/components/ui/icons';
 import type { ClaudeQuotaState, CodexQuotaState, ResolvedTheme } from '@/types';
 import { getQuotaDisplayName } from '@/utils/quota/identity';
@@ -18,6 +24,7 @@ import {
   getTypeLabel,
   isThemeSurfaceIconProvider,
 } from '@/features/authFiles/constants';
+import type { QuotaHealth } from '../health';
 import { bindPaceClasses, bindQuotaClasses } from '../types';
 import { QUOTA_ADAPTERS, type QuotaCardState } from '../providers';
 import { isQuotaRefreshDisabled, type QuotaFileEntry } from '../logic';
@@ -25,6 +32,7 @@ import { useClaudeResetGrants } from '../providers/claude/ClaudeResetGrants';
 import { ClaudeResetGrantDialog } from '../providers/claude/ClaudeResetGrantDialog';
 import { ClaudeResetGrantDetails } from '../providers/claude/ClaudeResetGrantDetails';
 import type { LedgerSnapshot } from '../ledgerModel';
+import { QuotaHealthChip } from './QuotaHealthChip';
 import { QuotaPaceProvider } from './QuotaPace';
 import { hasClaudeUsageData } from '../providers/claude/data';
 import { CodexCreditOverageDialog } from '../providers/codex/CodexCreditOverageDialog';
@@ -53,11 +61,27 @@ export type QuotaCardContentProps = {
   displayName?: string;
   onRefresh: () => void;
   onReset: () => void;
-  /** 账本行自带刷新按钮，展开详情里不再重复。 */
+  /** Footer refresh pill. Off where the host already offers refresh (card header, ledger row). */
   showRefresh?: boolean;
+  /**
+   * Host chrome rendered ahead of the body. It receives the refresh guard the
+   * content owns (a Claude reset redemption in flight blocks refresh), so a
+   * host-drawn refresh control obeys the same rule as the footer pill.
+   */
+  header?: (controls: QuotaCardControls) => ReactNode;
 };
 
-export type QuotaCardProps = Omit<QuotaCardContentProps, 'showRefresh' | 'displayName'> & {
+export interface QuotaCardControls {
+  loading: boolean;
+  refreshDisabled: boolean;
+}
+
+export type QuotaCardProps = Omit<
+  QuotaCardContentProps,
+  'showRefresh' | 'displayName' | 'header'
+> & {
+  /** Status shown in the header chip; the page resolves it once for cards, counts and filters. */
+  health: QuotaHealth;
   resolvedTheme: ResolvedTheme;
   /** Initial cascade delay; null disables entrance motion for later mounts. */
   entranceDelayMs?: number | null;
@@ -70,6 +94,7 @@ export type QuotaCardProps = Omit<QuotaCardContentProps, 'showRefresh' | 'displa
 export function QuotaCard(props: QuotaCardProps) {
   const {
     entry,
+    health,
     resolvedTheme,
     entranceDelayMs,
     glance,
@@ -98,6 +123,54 @@ export function QuotaCard(props: QuotaCardProps) {
   const iconSrc = getAuthFileIcon(providerType, resolvedTheme);
   const typeLabel = getTypeLabel(t, providerType);
 
+  const renderHeader = ({ loading, refreshDisabled }: QuotaCardControls) => (
+    <header className={styles.head}>
+      <span
+        className={styles.iconWrap}
+        title={typeLabel}
+        style={
+          isThemeSurfaceIconProvider(providerType)
+            ? { background: getThemeSurfaceIconBackground(resolvedTheme) }
+            : undefined
+        }
+      >
+        <ProviderArtwork provider={providerType} src={iconSrc} className={styles.icon}>
+          <span className={styles.iconFallback}>{typeLabel.slice(0, 1).toUpperCase()}</span>
+        </ProviderArtwork>
+      </span>
+      <span className={styles.fileName} title={displayName}>
+        {displayName}
+      </span>
+      <QuotaHealthChip
+        status={health.status}
+        compact={Boolean(glance)}
+        className={styles.headHealth}
+      />
+      <button
+        type="button"
+        className={styles.headAction}
+        onClick={content.onRefresh}
+        disabled={refreshDisabled}
+        aria-label={`${t('auth_files.quota_refresh_single')}: ${displayName}`}
+        title={t('auth_files.quota_refresh_hint')}
+      >
+        <IconRefreshCw size={14} className={loading ? styles.spinning : undefined} />
+      </button>
+      {glance !== undefined && (
+        <button
+          type="button"
+          className={`${styles.headAction} ${styles.glanceToggle}`}
+          onClick={onToggleGlance}
+          aria-expanded={!glance}
+          aria-label={`${t(glance ? 'card_layout.show_details' : 'card_layout.hide_details')}: ${displayName}`}
+          title={t(glance ? 'card_layout.show_details' : 'card_layout.hide_details')}
+        >
+          <IconChevronDown size={14} />
+        </button>
+      )}
+    </header>
+  );
+
   return (
     <article
       className={`${styles.card} ${mountEntranceDelayMs === null ? '' : styles.cardEnter} ${
@@ -105,39 +178,16 @@ export function QuotaCard(props: QuotaCardProps) {
       }`}
       style={entranceStyle}
       data-quota-glance={glance ? '' : undefined}
+      data-health={health.status}
     >
-      <header className={styles.head}>
-        <span
-          className={styles.iconWrap}
-          title={typeLabel}
-          style={
-            isThemeSurfaceIconProvider(providerType)
-              ? { background: getThemeSurfaceIconBackground(resolvedTheme) }
-              : undefined
-          }
-        >
-          <ProviderArtwork provider={providerType} src={iconSrc} className={styles.icon}>
-            <span className={styles.iconFallback}>{typeLabel.slice(0, 1).toUpperCase()}</span>
-          </ProviderArtwork>
-        </span>
-        <span className={styles.fileName} title={displayName}>
-          {displayName}
-        </span>
-        {glance !== undefined && (
-          <button
-            type="button"
-            className={styles.glanceToggle}
-            onClick={onToggleGlance}
-            aria-expanded={!glance}
-            aria-label={`${t(glance ? 'card_layout.show_details' : 'card_layout.hide_details')}: ${displayName}`}
-            title={t(glance ? 'card_layout.show_details' : 'card_layout.hide_details')}
-          >
-            <IconChevronDown size={14} />
-          </button>
-        )}
-      </header>
-
-      <QuotaCardContent entry={entry} glance={glance} displayName={displayName} {...content} />
+      <QuotaCardContent
+        entry={entry}
+        glance={glance}
+        displayName={displayName}
+        showRefresh={false}
+        header={renderHeader}
+        {...content}
+      />
     </article>
   );
 }
@@ -155,6 +205,7 @@ export function QuotaCardContent(props: QuotaCardContentProps) {
     onRefresh,
     onReset,
     showRefresh = true,
+    header,
   } = props;
   const { t } = useTranslation();
   const adapter = QUOTA_ADAPTERS[entry.type];
@@ -210,9 +261,15 @@ export function QuotaCardContent(props: QuotaCardContentProps) {
     quota !== undefined &&
     Boolean(adapter.canResetQuota?.(quota));
   const hasActions = entry.type === 'claude' || showReset || showRefresh;
+  const refreshDisabled = isQuotaRefreshDisabled(
+    canRefresh,
+    loading,
+    resetting || claudeReset.busy
+  );
 
   return (
     <>
+      {header?.({ loading, refreshDisabled })}
       <div className={styles.body}>
         {status === 'idle' ? (
           <button
@@ -299,7 +356,7 @@ export function QuotaCardContent(props: QuotaCardContentProps) {
               type="button"
               className={styles.actionPill}
               onClick={onRefresh}
-              disabled={isQuotaRefreshDisabled(canRefresh, loading, resetting || claudeReset.busy)}
+              disabled={refreshDisabled}
               title={t('auth_files.quota_refresh_hint')}
             >
               <IconRefreshCw size={13} className={loading ? styles.spinning : undefined} />

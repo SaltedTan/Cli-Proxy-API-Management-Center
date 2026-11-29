@@ -98,6 +98,19 @@ export function computeWindowPace(window: PaceInput, nowMs: number): WindowPace 
   };
 }
 
+/** Whole points the window leads or trails an even spend, never below 1 off pace. */
+export const paceGapPoints = (pace: Pick<KnownPace, 'reservePoints'>): number =>
+  Math.max(1, Math.round(Math.abs(pace.reservePoints)));
+
+/**
+ * Over pace far enough into the cycle that the projection holds: the window
+ * empties before its reset. The same test closes in on a ledger lane
+ * (laneModel.ts) and counts a credential as over pace (health.ts), so the lane
+ * that reads "running short" and the filter that finds it agree.
+ */
+export const isRunningShort = (pace: WindowPace): pace is KnownPace =>
+  pace.status === 'over' && !pace.early && pace.exhaustedAtMs !== null;
+
 export interface PaceCounts {
   over: number;
   on: number;

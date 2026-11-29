@@ -1,22 +1,45 @@
 @use '../../../styles/variables' as *;
 @use '../../../styles/mixins' as *;
 
+/* ============================================================
+ * Quota windows timeline — one lane per credential, one bar per window.
+ *
+ * Reading order inside a lane: the head says it in words (what is left, at
+ * what pace), the track shows it as geometry. In the live bar:
+ *   - base tint        = the whole window, start to reset;
+ *   - solid fill       = quota used, drawn from the window's start;
+ *   - the "now" line   = the clock;
+ *   - hatched band     = the gap between the two. Past now: usage ahead of the
+ *                        clock (failure colour). Short of now: headroom
+ *                        (success colour). Hatching, not just hue, so the two
+ *                        still differ in greyscale and for colour-blind readers.
+ *
+ * Every surface is built from theme tokens with color-mix on ink, never a
+ * fixed white overlay, so weekend/today shading reads in the light themes too.
+ * ============================================================ */
+
 // Fixed-width lane column so every row's bars start at the same x — the whole
 // point of the chart is comparing when lanes end relative to each other.
-$lane-width: 210px;
+$lane-width: 236px;
+$lane-width-mobile: 164px;
 
 .timeline {
   display: flex;
   flex-direction: column;
-  gap: $spacing-md;
+  gap: 12px;
+  min-width: 0;
 }
 
 .head {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: $spacing-md;
+  gap: 10px 16px;
   flex-wrap: wrap;
+}
+
+.heading {
+  min-width: 0;
 }
 
 .titleRow {
@@ -26,66 +49,97 @@ $lane-width: 210px;
 
 .title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 650;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 
 .range {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-quaternary);
+  margin: 3px 0 0;
+  font-family: $font-mono;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
 .controls {
   display: flex;
   align-items: center;
-  gap: $spacing-sm;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
+/* Same pill as the card-layout and view switches in the toolbar above. */
 .nav,
 .modes {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
-  border-radius: 999px;
+  border-radius: $radius-full;
 
   button {
-    padding: 4px 12px;
+    min-width: 30px;
+    height: 28px;
+    padding: 0 11px;
     font: inherit;
     font-size: 12.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: 999px;
+    border: 0;
+    border-radius: $radius-full;
     cursor: pointer;
-    transition: all $transition-fast;
+    transition:
+      color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+      background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+      box-shadow var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+      transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out);
 
-    &:hover:not(:disabled) {
-      color: var(--text-primary);
+    &:active:not(:disabled) {
+      transform: scale(0.96);
     }
 
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -1px;
+    }
+
+    /* The "today" button doubles as the period indicator: disabled means "you are here". */
     &:disabled {
-      opacity: 0.5;
+      color: var(--text-primary);
       cursor: default;
     }
 
     &[aria-pressed='true'] {
       background: var(--floating-surface, var(--bg-primary));
-      border-color: var(--border-hover);
+      box-shadow: var(--shadow);
       color: var(--text-primary);
     }
   }
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .nav button:hover:not(:disabled),
+  .modes button:hover:not([aria-pressed='true']) {
+    color: var(--text-primary);
+  }
+}
+
+/* ---------- Chart frame ---------- */
+
 .chart {
+  --grid-line: color-mix(in srgb, var(--border-color) 70%, transparent);
+  --weekend-tint: color-mix(in srgb, var(--text-primary) 2.5%, transparent);
+  --today-tint: color-mix(in srgb, var(--text-primary) 5%, transparent);
+
   border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
+  border-radius: 14px;
   background: var(--bg-primary);
   overflow: hidden;
 }
@@ -95,8 +149,8 @@ $lane-width: 210px;
   display: grid;
   place-items: center;
   padding: $spacing-lg;
-  color: var(--text-quaternary);
-  font-size: 12px;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
   text-align: center;
 }
 
@@ -111,17 +165,19 @@ $lane-width: 210px;
 }
 
 .axisLabel {
-  padding: 8px 12px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  padding: 8px 14px;
+  font-family: $font-mono;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
   display: flex;
   align-items: flex-end;
 }
 
 .axisCells {
+  position: relative;
   display: grid;
   grid-template-columns: var(--timeline-columns);
 }
@@ -132,113 +188,222 @@ $lane-width: 210px;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 6px 2px;
-  border-left: 1px solid var(--border-color);
+  padding: 7px 2px 6px;
+  border-left: 1px solid var(--grid-line);
 
   &[data-weekend='1'] {
-    background: rgba(255, 255, 255, 0.014);
+    background: var(--weekend-tint);
   }
 
   // The current day is the reference point for reading the whole chart.
   &[data-today='1'] {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--today-tint);
+
+    .axisDate {
+      color: var(--text-primary);
+    }
   }
 }
 
 .axisWeekday {
   font-size: 10px;
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
   min-height: 12px;
 }
 
 .axisDate {
-  font-size: 11.5px;
+  font-family: $font-mono;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.lane {
-  border-top: 1px solid var(--border-color);
+/* "Now" names the line that runs down every lane; it hangs from the axis so
+   the line is identified once, where the eye starts. */
+.nowFlag {
+  position: absolute;
+  bottom: -1px;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: $radius-full $radius-full 0 0;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  font-family: $font-mono;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
 
-  &:hover {
-    background: rgba(255, 255, 255, 0.012);
+/* ---------- Lanes ---------- */
+
+.lane {
+  border-top: 1px solid var(--grid-line);
+
+  &:first-of-type {
+    border-top: 0;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lane:hover .laneHead {
+    background: color-mix(in srgb, var(--text-primary) 3%, var(--bg-primary));
   }
 }
 
 .laneHead {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 9px 12px;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 14px;
   min-width: 0;
+  background: var(--bg-primary);
+  border-right: 1px solid var(--grid-line);
 }
 
 .laneTop {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
 .laneDot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--provider-accent, var(--text-quaternary));
 }
 
 .laneName {
-  font-size: 12.5px;
+  font-family: $font-mono;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  @include text-ellipsis;
 }
 
 .laneGroupName {
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
 .lanePeriod {
   flex: none;
+  margin-left: auto;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: $radius-full;
+  font-family: $font-mono;
   font-size: 10px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+/* The lane's reading in words: the figure first, the pace beside it. */
+.laneReading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+  font-family: $font-mono;
+  font-variant-numeric: tabular-nums;
+}
+
+.laneRemaining {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Status is the glyph (shape + colour); the words stay in ink. Same glyphs as the cards. */
+.lanePace {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--count-badge-text, var(--text-secondary));
-  background: var(--count-badge-bg, var(--bg-tertiary));
+  color: var(--text-secondary);
+  white-space: nowrap;
+
+  &::before {
+    content: '●';
+    font-size: 8px;
+    line-height: 1;
+    color: var(--text-quaternary);
+  }
+
+  /* Triangles and the square are optically smaller than the round glyphs. */
+  &[data-pace='over']::before,
+  &[data-pace='under']::before,
+  &[data-pace='used_up']::before {
+    font-size: 9.5px;
+  }
+
+  &[data-pace='over'],
+  &[data-pace='used_up'] {
+    color: var(--text-primary);
+  }
+
+  &[data-pace='over']::before {
+    content: '▲';
+    color: var(--viz-failure);
+  }
+
+  &[data-pace='used_up']::before {
+    content: '■';
+    color: var(--viz-failure);
+  }
+
+  &[data-pace='under']::before {
+    content: '▼';
+    color: var(--viz-success);
+  }
 }
 
 .laneLimits {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px 4px;
 }
 
 .laneLimit {
-  padding: 1px 6px;
-  border-radius: $radius-sm;
+  padding: 0 5px;
+  border-radius: 5px;
   font-size: 10.5px;
-  color: var(--text-quaternary);
-  background: var(--bg-tertiary);
+  line-height: 1.6;
+  color: var(--text-tertiary);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
 
   b {
+    font-family: $font-mono;
+    font-weight: 600;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 }
 
+/* ---------- Track ---------- */
+
 .track {
   position: relative;
-  min-height: 46px;
+  min-height: 52px;
   display: flex;
   align-items: center;
 }
@@ -250,112 +415,148 @@ $lane-width: 210px;
   grid-template-columns: var(--timeline-columns);
 
   > span {
-    border-left: 1px solid var(--border-color);
+    border-left: 1px solid var(--grid-line);
 
     &[data-weekend='1'] {
-      background: rgba(255, 255, 255, 0.014);
+      background: var(--weekend-tint);
     }
   }
 }
 
-// Vertical "now" marker, above the grid but below the bars so it never hides
-// a label.
+// The clock. Above the grid and the bars: pace is read as "where the fill ends
+// relative to this line", so it must stay visible where it crosses a bar.
 .nowLine {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background: var(--text-tertiary, var(--text-quaternary));
-  opacity: 0.8;
-  z-index: 1;
+  z-index: 3;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-primary);
+  pointer-events: none;
 }
 
 .window {
-  position: relative;
+  position: absolute;
   z-index: 2;
-  height: 22px;
+  height: 24px;
   display: flex;
   align-items: center;
-  padding: 0 8px;
-  border-radius: 999px;
+  justify-content: flex-end;
+  padding: 0 9px;
+  border-radius: 7px;
   overflow: hidden;
   font-size: 10.5px;
   white-space: nowrap;
-  position: absolute;
 }
 
-// Current window: solid, in the provider's colour — the row's focal point.
+// Current window: the row's focal point, in the provider's colour.
 .windowLive {
-  background: color-mix(in srgb, var(--provider-accent) 26%, transparent);
-  border: 1px solid color-mix(in srgb, var(--provider-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--provider-accent) 16%, var(--bg-primary));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--provider-accent) 42%, transparent);
   color: var(--text-primary);
 }
 
 // Upcoming: dashed outline, nothing consumed yet.
 .windowNext {
   background: transparent;
-  border: 1px dashed color-mix(in srgb, var(--provider-accent) 32%, transparent);
-  color: var(--text-quaternary);
+  border: 1px dashed color-mix(in srgb, var(--provider-accent) 38%, transparent);
+  color: var(--text-tertiary);
 }
 
 // Elapsed: recedes.
 .windowPast {
-  background: color-mix(in srgb, var(--provider-accent) 8%, transparent);
-  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--provider-accent) 7%, transparent);
   color: var(--text-quaternary);
 }
 
-// Consumed portion of the current window, drawn behind its label.
+// Consumed portion of the current window, drawn from the window's start.
 .windowFill {
   position: absolute;
   left: 0;
   top: 0;
   bottom: 0;
-  background: color-mix(in srgb, var(--provider-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--provider-accent) 46%, var(--bg-primary));
   pointer-events: none;
 }
 
+// The gap between usage and the clock. Opaque base so the hatch reads the same
+// over the fill (over) and over the bare bar (under).
+.paceBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+
+  &[data-kind='over'] {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--viz-failure) 0 3px,
+      color-mix(in srgb, var(--viz-failure) 38%, var(--bg-primary)) 3px 6px
+    );
+  }
+
+  &[data-kind='under'] {
+    background: repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--viz-success) 62%, var(--bg-primary)) 0 2px,
+      color-mix(in srgb, var(--viz-success) 14%, var(--bg-primary)) 2px 7px
+    );
+  }
+}
+
+// Sits at the reset end of the bar, which is the instant it names.
 .windowLabel {
   position: relative;
+  z-index: 1;
+  font-family: $font-mono;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+
+// In a short live bar the label lands on the fill or the hatching; its own
+// patch of bar surface keeps the time readable there.
+.windowLive .windowLabel {
+  margin-right: -4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--provider-accent) 16%, var(--bg-primary));
 }
 
 // A reset credit is use-it-or-lose-it, so its expiry sits above the window bar
 // as a narrow amber tick without competing with the bar's own label.
 .resetCreditTick {
   position: absolute;
-  z-index: 3;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
+  z-index: 4;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
   transform: translateX(-50%);
-  border-radius: 999px;
+  border-radius: $radius-full;
   background: var(--amber-color);
-  box-shadow: 0 0 0 1px var(--bg-primary);
+  box-shadow: 0 0 0 1.5px var(--bg-primary);
   cursor: help;
-
-  &:hover {
-    width: 4px;
-  }
 }
 
 .laneIdle {
   position: relative;
   z-index: 2;
-  padding-left: 10px;
+  padding-left: 12px;
   font-size: 11px;
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
 }
+
+/* ---------- Legend ---------- */
 
 .legend {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: $spacing-md;
+  gap: 6px 16px;
   font-size: 11px;
-  color: var(--text-quaternary);
+  color: var(--text-tertiary);
 }
 
 .legendItem {
@@ -365,40 +566,99 @@ $lane-width: 210px;
 }
 
 .swatch {
-  width: 22px;
+  width: 20px;
   height: 10px;
-  border-radius: 999px;
+  border-radius: 3px;
 }
 
+/* Legend swatches use ink rather than one provider's colour: lanes differ in hue, the key does not. */
 .swatchLive {
-  background: color-mix(in srgb, var(--text-tertiary, #888) 34%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text-tertiary, #888) 50%, transparent);
+  background: color-mix(in srgb, var(--text-secondary) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-secondary) 42%, transparent);
+}
+
+.swatchUsed {
+  background: color-mix(in srgb, var(--text-secondary) 55%, transparent);
+}
+
+.swatchOver {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--viz-failure) 0 3px,
+    color-mix(in srgb, var(--viz-failure) 38%, var(--bg-primary)) 3px 6px
+  );
+}
+
+.swatchUnder {
+  background: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--viz-success) 62%, var(--bg-primary)) 0 2px,
+    color-mix(in srgb, var(--viz-success) 14%, var(--bg-primary)) 2px 7px
+  );
 }
 
 .swatchNext {
-  border: 1px dashed color-mix(in srgb, var(--text-tertiary, #888) 45%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--text-secondary) 50%, transparent);
 }
 
 .swatchPast {
-  background: color-mix(in srgb, var(--text-tertiary, #888) 12%, transparent);
+  background: color-mix(in srgb, var(--text-secondary) 10%, transparent);
 }
 
 .swatchCredit {
-  width: 2px;
+  width: 3px;
   height: 14px;
-  border-radius: 999px;
+  border-radius: $radius-full;
   background: var(--amber-color);
 }
 
 @include mobile {
-  // The lane column can't shrink much before names become unreadable, so the
-  // chart scrolls horizontally rather than compressing to illegibility.
+  .head {
+    align-items: flex-start;
+  }
+
+  // Days cannot compress below legibility, so the chart scrolls sideways — and
+  // the lane column stays pinned, so a bar never loses the name it belongs to.
   .chart {
     overflow-x: auto;
   }
 
   .axis,
   .lane {
-    min-width: 720px;
+    grid-template-columns: $lane-width-mobile 1fr;
+    min-width: 760px;
+  }
+
+  .axisLabel,
+  .laneHead {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    background: var(--bg-primary);
+    border-right: 1px solid var(--border-color);
+  }
+
+  .axisLabel,
+  .laneHead {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  // The reading (figure + pace) is what the pinned column is for: the chips
+  // repeat the cards, and the period badge repeats the Weekly / 5-hour switch.
+  .laneLimits,
+  .lanePeriod {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav button,
+  .modes button {
+    transition: none;
+
+    &:active:not(:disabled) {
+      transform: none;
+    }
   }
 }

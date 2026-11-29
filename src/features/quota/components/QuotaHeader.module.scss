@@ -1,7 +1,7 @@
 @use '../../../styles/mixins' as *;
 
 /* 额度页头部：与凭证库/仪表盘同语汇（紧排标题 / ▍mono 遥测 / 墨色药丸）。
- * meta 行遥测语义：已加载数是「活数据」（绿），需关注数走失败色，其余中性。 */
+ * meta 行遥测语义：已加载数是「活数据」（绿），其余中性。 */
 
 .header {
   display: flex;
@@ -66,10 +66,6 @@
 
 .metaMuted {
   color: var(--text-tertiary);
-}
-
-.metaAttention {
-  color: var(--viz-failure);
 }
 
 /* ---------- 动作区 ---------- */

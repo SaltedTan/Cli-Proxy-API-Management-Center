@@ -1,28 +1,42 @@
 @use '../../../styles/mixins' as *;
 
 /* ============================================================
- * 提供商汇总条：一个圆角面板，按提供商切格。
- * 1px gap 透出面板底色充当分隔线 —— 换行后横竖分隔仍然连续。
+ * 提供商汇总条：每个提供商一张卡，卡内各资金池并排成列。
+ *
+ * 只有一个池的提供商是一张小卡；Claude 这类多池提供商独占一行
+ * （5 小时 / 7 天 / Fable 各一列），不再把三个池竖着摞成一根长条。
+ * 卡面与下方 KPI 条、账本面板同一套外形（1px 描边、14px 圆角、同一底色）。
  * 遥测数字一律 tabular-nums。
  * ============================================================ */
 
 .strip {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--border-color);
-  border-radius: 14px;
-  background: var(--border-color);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  grid-auto-flow: dense;
+  gap: 10px;
+  min-width: 0;
 }
 
 .cell {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 16px 18px 15px;
-  background: var(--bg-primary);
+  padding: 13px 16px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+}
+
+/* 多池提供商独占一行：各池等宽并排，脚注各自一行不折行。
+ * 单池提供商在它下面排成一行小卡。 */
+.cellWide {
+  grid-column: 1 / -1;
 }
 
 /* ---------- 头部：图标 + 名称 + 凭证数 ---------- */
@@ -32,7 +46,6 @@
   align-items: center;
   gap: 9px;
   min-width: 0;
-  margin-bottom: 4px;
 }
 
 .iconWrap {
@@ -46,8 +59,8 @@
 }
 
 .icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   display: block;
 }
@@ -60,7 +73,7 @@
 
 .provider {
   min-width: 0;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 650;
   color: var(--text-primary);
   @include text-ellipsis;
@@ -69,16 +82,40 @@
 .count {
   flex-shrink: 0;
   margin-left: auto;
-  font-size: 12.5px;
-  color: var(--text-tertiary);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
 }
 
-/* ---------- 主窗口：标签 + 大数字 ---------- */
+/* ---------- 池：一个窗口跨凭证的合计 ---------- */
+
+.pools {
+  display: grid;
+  grid-template-columns: repeat(var(--pool-count, 1), minmax(0, 1fr));
+  gap: 14px 24px;
+  min-width: 0;
+}
+
+.pool {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 5 小时池排在最前：与账本的列顺序一致（会话 → 周 → 模型）。
+ * 只调视觉顺序；DOM 里仍是主池在先。 */
+.poolLead {
+  order: -1;
+}
 
 .headlineLabel {
-  font-size: 13px;
-  color: var(--text-secondary);
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
   @include text-ellipsis;
 }
 
@@ -86,37 +123,34 @@
   display: flex;
   align-items: baseline;
   gap: 7px;
-  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .total {
-  font-size: 30px;
+  font-size: 22px;
   line-height: 1.1;
   font-weight: 700;
   letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
 
 .capacity {
-  font-size: 14px;
+  font-size: 12.5px;
   color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-/* ---------- 每凭证一段的分段条 ---------- */
+/* ---------- 分段条：每个凭证一段 ---------- */
 
 .segments {
   display: flex;
-  gap: 4px;
-  margin-top: 2px;
+  gap: 3px;
+  margin: 1px 0 2px;
 }
 
 .segment {
   flex: 1 1 0;
   min-width: 6px;
-  height: 4px;
+  height: 6px;
   overflow: hidden;
   border-radius: $radius-full;
   background: color-mix(in srgb, var(--text-primary) 10%, transparent);
@@ -153,7 +187,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -176,7 +210,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -198,21 +232,23 @@
   color: var(--text-secondary);
 }
 
+/* 与账本、卡片的「超速」同色同形：失败色 + 上三角 */
 .paceOver {
-  color: var(--amber-color);
+  color: var(--text-primary);
   font-weight: 600;
+
+  &::after {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 5px;
+    background: var(--viz-failure);
+    clip-path: polygon(50% 6%, 100% 94%, 0 94%);
+  }
 }
 
 /* ---------- 模型自有限额（如 Fable 周限额）：池 + 此刻可服务数 + 展望 ---------- */
-
-.model {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin-top: 6px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-color);
-}
 
 .modelHead {
   display: flex;
@@ -227,26 +263,30 @@
 .modelOutlook,
 .unavailable,
 .countNote {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: baseline;
   gap: 6px;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 
-.modelTotal {
-  font-size: 22px;
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+.modelServing {
+  font-weight: 600;
   color: var(--text-primary);
+}
+
+/* 脚注一档：计数说明比读数再退一步 */
+.countNote {
+  color: var(--text-tertiary);
 }
 
 /* Weighted pool (Claude's 5-hour limit in Pro sessions): the unit it counts in */
 .weightScale {
-  font-size: 12.5px;
+  font-size: 11.5px;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
 }
@@ -257,6 +297,8 @@
   width: 8px;
   height: 8px;
   border-radius: $radius-full;
+  /* 记号随首行文字的基线走，换行后不居中漂移 */
+  transform: translateY(0.5px);
 }
 
 .markOpen {
@@ -278,7 +320,9 @@
 
 /* 无法判断：中性色，不冒充可用或已暂停 */
 .markUnknown {
-  background: var(--text-tertiary);
+  width: 6px;
+  height: 6px;
+  background: var(--text-quaternary);
 }
 
 /* ---------- 次要窗口（折叠） ---------- */
@@ -287,8 +331,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 6px;
-  padding-top: 11px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-color);
 }
 
@@ -315,7 +358,7 @@
   align-items: baseline;
   gap: 8px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .secondaryLabel {
@@ -338,12 +381,20 @@
   background: none;
   color: var(--text-tertiary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
 
   &:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 1px;
+  }
+}
+
+/* ---------- 窄容器：池逐个堆叠 ---------- */
+
+@container (max-width: 560px) {
+  .pools {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

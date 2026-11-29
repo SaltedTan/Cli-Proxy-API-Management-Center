@@ -24,13 +24,22 @@ export const QUOTA_SORT_MODES = ['default', 'soonest'] as const;
 
 export type QuotaSortMode = (typeof QUOTA_SORT_MODES)[number];
 
-/** 视图：ledger = 按提供商分组的行式账本（默认）；cards = 原卡片网格。 */
-export const QUOTA_VIEW_MODES = ['ledger', 'cards'] as const;
+/**
+ * What the workbench shows for the current page of credentials:
+ * - ledger: scannable rows grouped by provider, windows as columns (default);
+ * - cards: one card per credential, with every provider-specific detail;
+ * - timeline: when each credential's window resets, on a shared time axis.
+ */
+export const QUOTA_VIEW_MODES = ['ledger', 'cards', 'timeline'] as const;
 
 export type QuotaViewMode = (typeof QUOTA_VIEW_MODES)[number];
 
-/** 账本每行最多铺开的窗口列数；其余窗口留在展开详情里。 */
+/**
+ * 账本每行最多铺开的窗口列数；其余窗口留在展开详情里。带车道的分组（Claude：
+ * 5 小时 + 7 天 + 各模型自己的限额）多给一列，保证模型限额不被挤到详情里。
+ */
 export const LEDGER_MAX_COLUMNS = 3;
+export const LEDGER_MAX_LANE_COLUMNS = 4;
 
 /** Card layout (Even rows / Stacked / Compact), kept in localStorage across sessions. */
 export const QUOTA_CARD_LAYOUT_KEY = 'quotaPage.cardLayout';

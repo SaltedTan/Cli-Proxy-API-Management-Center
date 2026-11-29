@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import i18n from '@/i18n';
 import {
   buildLedgerColumns,
+  buildLedgerRowColumns,
   orderLedgerWindows,
   summarizeProvider,
   type LedgerSnapshot,
@@ -60,6 +61,125 @@ describe('buildLedgerColumns', () => {
       { plan: null, windows: [win({ id: 'model' }), win({ id: 'weekly' })] },
     ]);
     expect(columns.map((column) => column.id)).toEqual(['weekly', 'five-hour', 'model']);
+  });
+});
+
+describe('buildLedgerRowColumns', () => {
+  const account = (id: string, periodHours: number) => win({ id, periodHours, scope: 'account' });
+  const model = (id: string, name: string) =>
+    win({ id, periodHours: 168, scope: 'scoped', model: name });
+
+  test('a scoped provider reads shortest gate first, then model limits, then the rest', () => {
+    // The extractor's order: weekly headline, session, then scoped windows in payload order.
+    const { columns, hidden } = buildLedgerRowColumns(
+      [
+        {
+          plan: null,
+          windows: [
+            account('seven-day', 168),
+            account('five-hour', 5),
+            win({ id: 'cloud-session-credits', periodHours: null, scope: 'scoped' }),
+            model('seven-day-fable', 'Fable'),
+          ],
+        },
+      ],
+      4
+    );
+    expect(columns.map((column) => column.id)).toEqual([
+      'five-hour',
+      'seven-day',
+      'seven-day-fable',
+      'cloud-session-credits',
+    ]);
+    expect(hidden).toEqual([0]);
+  });
+
+  test('a provider that does not tag its windows keeps the extractor order, headline first', () => {
+    const { columns } = buildLedgerRowColumns(
+      [{ plan: null, windows: [win({ id: 'weekly' }), win({ id: 'five-hour' })] }],
+      3
+    );
+    expect(columns.map((column) => column.id)).toEqual(['weekly', 'five-hour']);
+  });
+
+  test('caps the columns and counts what each credential keeps for its detail', () => {
+    const full: LedgerSnapshot = {
+      plan: null,
+      windows: [
+        account('seven-day', 168),
+        account('five-hour', 5),
+        model('seven-day-fable', 'Fable'),
+        model('seven-day-opus', 'Opus'),
+        win({ id: 'seven-day-cowork', scope: 'scoped' }),
+      ],
+    };
+    const lean: LedgerSnapshot = { plan: null, windows: [account('five-hour', 5)] };
+    const { columns, hidden } = buildLedgerRowColumns([full, null, lean], 3);
+
+    // The cap never costs the two account windows their place.
+    expect(columns.map((column) => column.id)).toEqual([
+      'five-hour',
+      'seven-day',
+      'seven-day-fable',
+    ]);
+    expect(hidden).toEqual([2, 0, 0]);
+  });
+
+  test('columns are shared by the group, so a row missing a window keeps its slot', () => {
+    const { columns } = buildLedgerRowColumns(
+      [
+        { plan: null, windows: [account('five-hour', 5), account('seven-day', 168)] },
+        {
+          plan: null,
+          windows: [account('seven-day', 168), account('five-hour', 5), model('fable', 'Fable')],
+        },
+      ],
+      4
+    );
+    expect(columns.map((column) => column.id)).toEqual(['five-hour', 'seven-day', 'fable']);
+  });
+
+  test('real Claude readings lead with the 5-hour session, then the week, then Fable', () => {
+    const quota: ClaudeQuotaState = {
+      status: 'success',
+      planType: 'plan_max20',
+      windows: [
+        {
+          id: 'seven-day-fable',
+          label: 'Fable',
+          scope: 'scoped',
+          model: 'Fable',
+          usedPercent: 10,
+          resetLabel: '',
+          resetAtMs: NOW + DAY_MS,
+          periodHours: 168,
+        },
+        {
+          id: 'five-hour',
+          label: '5-hour',
+          scope: 'account',
+          usedPercent: 10,
+          resetLabel: '',
+          resetAtMs: NOW + HOUR_MS,
+          periodHours: 5,
+        },
+        {
+          id: 'seven-day',
+          label: '7-day',
+          scope: 'account',
+          usedPercent: 10,
+          resetLabel: '',
+          resetAtMs: NOW + DAY_MS,
+          periodHours: 168,
+        },
+      ],
+    };
+    const { columns } = buildLedgerRowColumns([buildClaudeLedger(quota, i18n.t)], 4);
+    expect(columns.map((column) => column.id)).toEqual([
+      'five-hour',
+      'seven-day',
+      'seven-day-fable',
+    ]);
   });
 });
 

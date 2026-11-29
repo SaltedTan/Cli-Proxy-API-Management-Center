@@ -12,6 +12,7 @@
 
 import { CLAUDE_CLOUD_SESSION_CREDITS_ID } from '@/utils/quota';
 import { DAY_MS, HOUR_MS } from '@/utils/time/durations';
+import { computeWindowPace, type KnownPace } from './paceModel';
 import type { QuotaProviderType } from './providers/types';
 
 export { DAY_MS, HOUR_MS };
@@ -60,6 +61,8 @@ export interface TimelineLane {
   periodHours: number | null;
   /** Remaining percent reported for the window ending at `anchorMs`. */
   remaining: number | null;
+  /** The client guessed `periodHours`: enough to draw bars, not to pace against. */
+  periodEstimated?: boolean;
   limits: TimelineLimit[];
   resetCredits: TimelineResetCredit[];
 }
@@ -81,6 +84,23 @@ export interface TimelineWindow {
    * before the span does not stretch the used segment into the future.
    */
   usedFillPercent: number | null;
+  /** Pace of the API-reported current window; null for projected windows or an unknown pace. */
+  pace: KnownPace | null;
+  /**
+   * The stretch between where usage has reached and where the clock is, as
+   * fractions of the clipped bar. Only present when pace is `over` or `under`:
+   * on pace there is no gap worth drawing.
+   */
+  paceBand: TimelinePaceBand | null;
+}
+
+/** The gap between usage and the clock inside one bar. */
+export interface TimelinePaceBand {
+  /** 0..100 within the visible bar. */
+  leftPercent: number;
+  widthPercent: number;
+  /** `over`: usage runs past now. `under`: usage stops short of now. */
+  kind: 'over' | 'under';
 }
 
 /**
@@ -203,6 +223,68 @@ function usedFillWithinBar(
 }
 
 /**
+ * Where the pace gap falls inside the visible slice of one window.
+ *
+ * Usage is drawn as if spent evenly from the window's start, so its right edge
+ * is an instant: `start + used% × duration`. That edge and `now` share the
+ * bar's time axis, which makes the distance between them the pace itself —
+ * past now is usage the clock has not earned yet, short of now is headroom.
+ */
+function paceBandWithinBar(
+  windowStartMs: number,
+  windowEndMs: number,
+  spanStartMs: number,
+  spanEndMs: number,
+  now: number,
+  remaining: number | null,
+  pace: KnownPace | null
+): TimelinePaceBand | null {
+  if (!pace || remaining === null || pace.status === 'on') return null;
+  const visibleStart = Math.max(windowStartMs, spanStartMs);
+  const visibleEnd = Math.min(windowEndMs, spanEndMs);
+  if (visibleEnd <= visibleStart) return null;
+
+  const usedEnd = windowStartMs + ((100 - remaining) / 100) * (windowEndMs - windowStartMs);
+  const from = Math.max(visibleStart, Math.min(usedEnd, now));
+  const to = Math.min(visibleEnd, Math.max(usedEnd, now));
+  if (to <= from) return null;
+
+  const visible = visibleEnd - visibleStart;
+  return {
+    leftPercent: ((from - visibleStart) / visible) * 100,
+    widthPercent: ((to - from) / visible) * 100,
+    kind: pace.status,
+  };
+}
+
+/** Known pace of a reported window ending at `resetAtMs`, by the shared model (paceModel.ts). */
+function knownPace(
+  lane: TimelineLane,
+  remaining: number | null,
+  resetAtMs: number | null,
+  now: number
+): KnownPace | null {
+  const pace = computeWindowPace(
+    {
+      remaining,
+      resetAtMs,
+      periodHours: lane.periodHours,
+      periodEstimated: lane.periodEstimated,
+    },
+    now
+  );
+  return pace.status === 'unknown' ? null : pace;
+}
+
+/**
+ * Pace of the window a lane is anchored to; null once that window has reset or
+ * when its cycle cannot be trusted.
+ */
+export function lanePace(lane: TimelineLane, now: number): KnownPace | null {
+  return knownPace(lane, lane.remaining, lane.anchorMs, now);
+}
+
+/**
  * Project one lane's windows onto a span, clipped and positioned.
  *
  * Windows falling entirely outside the span are dropped rather than returned
@@ -235,6 +317,7 @@ export function projectLane(
       // `lane.remaining` belongs to the current payload window ending at the
       // anchor. Once that reset passes, projected windows must not reuse it.
       const remaining = state === 'live' && window.endMs === lane.anchorMs ? lane.remaining : null;
+      const pace = knownPace(lane, remaining, window.endMs, now);
 
       return {
         startMs: window.startMs,
@@ -249,6 +332,16 @@ export function projectLane(
           spanStartMs,
           spanEndMs,
           remaining
+        ),
+        pace,
+        paceBand: paceBandWithinBar(
+          window.startMs,
+          window.endMs,
+          spanStartMs,
+          spanEndMs,
+          now,
+          remaining,
+          pace
         ),
       };
     })
@@ -357,6 +450,8 @@ interface KimiRowLike {
   limit: number;
   resetAtMs?: number | null;
   periodHours?: number | null;
+  /** A month read off the label rather than reported (see buildKimiQuotaRows). */
+  periodEstimated?: boolean;
 }
 
 interface XaiBillingLike {
@@ -625,6 +720,7 @@ export function buildTimelineLane(input: TimelineLaneInput): TimelineLane {
       anchorMs: chosen.resetAtMs ?? null,
       periodHours: chosen.periodHours ?? null,
       remaining: remainingOf(chosen),
+      ...(chosen.periodEstimated ? { periodEstimated: true } : {}),
       limits: rows
         .map((row) => ({ label: row.label ?? '', remaining: remainingOf(row) }))
         .filter((limit): limit is TimelineLimit => limit.remaining !== null),

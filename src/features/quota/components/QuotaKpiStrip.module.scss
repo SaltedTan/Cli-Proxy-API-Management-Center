@@ -1,0 +1,281 @@
+@use '../../../styles/mixins' as *;
+
+/* ============================================================
+ * 额度页 KPI 条：每个 tile 既是计数也是状态过滤开关。
+ *
+ * 颜色只落在记号（mark）与占比条上；数字与标签一律墨色 —— 状态由
+ * 「记号形状 + 文字标签」承载，不靠颜色单独编码（色盲 / 灰度下仍可读）。
+ * 状态色与额度条同源：healthy = --viz-success，low = --quota-medium-color，
+ * exhausted / error = --viz-failure（两者靠记号形状区分）。
+ * ============================================================ */
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) auto;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tile {
+  --tile-accent: var(--text-tertiary);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 11px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out),
+    border-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
+
+  &[data-health='healthy'] {
+    --tile-accent: var(--viz-success);
+  }
+
+  &[data-health='low'] {
+    --tile-accent: var(--quota-medium-color);
+  }
+
+  &[data-health='exhausted'],
+  &[data-health='error'],
+  &[data-health='over_pace'] {
+    --tile-accent: var(--viz-failure);
+  }
+
+  /* 选中：墨色描边 + 实底，不改数字颜色 */
+  &[aria-pressed='true'] {
+    border-color: var(--text-primary);
+    background: var(--bg-primary);
+    box-shadow: inset 0 0 0 1px var(--text-primary);
+  }
+
+  /* 计数为 0：记号褪色、数字退后，仍可点（过滤到空列表是合法状态） */
+  &[data-empty] {
+    --tile-accent: var(--text-quaternary);
+
+    .tileValue {
+      color: var(--text-quaternary);
+    }
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover:not([aria-pressed='true']) {
+    border-color: var(--border-hover);
+    background: var(--bg-primary);
+  }
+}
+
+.tileLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  @include text-ellipsis;
+}
+
+/* 记号：形状区分状态（圆点 / 半满 / 方块 / 叉 / 空心环 / 三角） */
+.tileMark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tile-accent);
+
+  [data-health='all'] > .tileLabel > & {
+    display: none;
+  }
+
+  [data-health='low'] > .tileLabel > & {
+    background: linear-gradient(to top, var(--tile-accent) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 1.5px var(--tile-accent);
+  }
+
+  [data-health='exhausted'] > .tileLabel > & {
+    border-radius: 2px;
+  }
+
+  [data-health='error'] > .tileLabel > & {
+    border-radius: 0;
+    background:
+      linear-gradient(45deg, transparent 42%, var(--tile-accent) 42% 58%, transparent 58%),
+      linear-gradient(-45deg, transparent 42%, var(--tile-accent) 42% 58%, transparent 58%);
+  }
+
+  [data-health='unloaded'] > .tileLabel > & {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--tile-accent);
+  }
+
+  [data-health='over_pace'] > .tileLabel > & {
+    width: 0;
+    height: 0;
+    border-radius: 0;
+    background: none;
+    border-left: 4.5px solid transparent;
+    border-right: 4.5px solid transparent;
+    border-bottom: 8px solid var(--tile-accent);
+  }
+}
+
+.tileValue {
+  font-family: $font-mono;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.tileNote {
+  position: absolute;
+  right: 11px;
+  bottom: 10px;
+  max-width: calc(100% - 60px);
+  font-family: $font-mono;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  color: var(--text-tertiary);
+  @include text-ellipsis;
+}
+
+/* 「超速」与五个互斥状态重叠，留一道分隔表示它不参与占比条 */
+.tile[data-health='over_pace'] {
+  margin-left: 6px;
+}
+
+.tip {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 6px;
+}
+
+/* ---------- 占比条：与 tile 同序的五段，段间 2px 留白 ---------- */
+
+.mix {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  min-width: 0;
+}
+
+.mixSegment {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: $radius-full;
+  background: var(--text-quaternary);
+  transition: flex-grow 360ms var(--ease-out-strong, ease);
+
+  &[data-health='healthy'] {
+    background: var(--viz-success);
+  }
+
+  &[data-health='low'] {
+    background: var(--quota-medium-color);
+  }
+
+  &[data-health='exhausted'] {
+    background: var(--viz-failure);
+  }
+
+  /* 与「耗尽」同色相，靠斜纹区分 */
+  &[data-health='error'] {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--viz-failure) 0 3px,
+      color-mix(in srgb, var(--viz-failure) 35%, transparent) 3px 6px
+    );
+  }
+
+  &[data-health='unloaded'] {
+    background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  }
+}
+
+/* ---------- 窄屏：横向滚动的单行，tile 保持可点尺寸 ---------- */
+
+@include tablet {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tile[data-health='over_pace'] {
+    margin-left: 0;
+  }
+
+  .tip {
+    align-items: center;
+    padding-top: 0;
+  }
+}
+
+@include mobile {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tile {
+    padding: 8px 9px 9px;
+  }
+
+  .tile[data-health='over_pace'] {
+    margin-left: 0;
+  }
+
+  .tileValue {
+    font-size: 19px;
+  }
+
+  /* 三列下首格放不下「已加载」副注，数字本身已足够 */
+  .tileNote {
+    display: none;
+  }
+
+  .tip {
+    align-items: center;
+    padding-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .mixSegment {
+    transition: none;
+  }
+
+  .tile:active {
+    transform: none;
+  }
+}

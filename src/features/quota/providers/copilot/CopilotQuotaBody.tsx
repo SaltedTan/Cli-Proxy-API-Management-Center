@@ -11,7 +11,7 @@ export function CopilotQuotaBody({ quota, classes }: QuotaBodyProps<CopilotQuota
   const label = t('copilot_quota.premium');
   const percent = Number(data.percentRemaining.toFixed(1));
   return (
-    <div className={classes.quotaRow}>
+    <div className={classes.quotaRow} data-quota-tier="primary">
       <div className={classes.quotaRowHeader}>
         <span className={classes.quotaModel}>{label}</span>
         <div className={classes.quotaMeta}>

@@ -1,5 +1,11 @@
 /**
- * Provider rollup strip: one cell per provider in the current tab.
+ * Provider rollup strip: one card per provider in the current tab.
+ *
+ * A card holds the provider's pools side by side — the headline first, then any
+ * weighted pool and each model's own limit — so Claude reads as three columns
+ * (7-day, 5-hour, Fable) on a row of its own rather than one tall stack. A
+ * provider with a single pool stays a small card. The 5-hour pool is drawn first (CSS order), to
+ * match the ledger's columns below: session, week, model.
  *
  * Each cell pools the provider's headline window across its credentials
  * ("409% of 500%"), draws one segment per credential so a single exhausted
@@ -21,7 +27,7 @@
  * pool as information, but none of it can be spent now.
  */
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { ResolvedTheme } from '@/types';
@@ -58,6 +64,9 @@ export interface QuotaSummaryStripProps {
   now: number;
 }
 
+/** Most pool columns one provider card spans; further pools wrap inside it. */
+const MAX_POOL_COLUMNS = 3;
+
 const levelClass = (remaining: number) =>
   remaining >= QUOTA_PROGRESS_HIGH_THRESHOLD
     ? styles.segmentHigh
@@ -83,9 +92,11 @@ export function QuotaSummaryStrip({ groups, resolvedTheme, now }: QuotaSummarySt
 
   return (
     <section className={styles.strip} aria-label={t('quota_management.summary_label')}>
-      {groups.map((group) => (
-        <SummaryCell key={group.provider} group={group} resolvedTheme={resolvedTheme} now={now} />
-      ))}
+      <div className={styles.grid}>
+        {groups.map((group) => (
+          <SummaryCell key={group.provider} group={group} resolvedTheme={resolvedTheme} now={now} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -119,9 +130,19 @@ function SummaryCell({
     notLoaded > 0 &&
     headline?.id !== CLAUDE_SESSION_WINDOW_ID &&
     !summary.weighted.some((line) => line.id === CLAUDE_SESSION_WINDOW_ID);
+  // Columns the card spans: one per pool, capped so a provider with many model
+  // limits wraps its pools inside the card instead of outgrowing the strip.
+  const poolCount = Math.min(
+    MAX_POOL_COLUMNS,
+    1 + summary.weighted.length + (sessionPending ? 1 : 0) + summary.models.length
+  );
+  const cellStyle = { '--pool-count': poolCount } as CSSProperties;
 
   return (
-    <article className={styles.cell}>
+    <article
+      className={poolCount > 1 ? `${styles.cell} ${styles.cellWide}` : styles.cell}
+      style={cellStyle}
+    >
       <header className={styles.head}>
         <span
           className={styles.iconWrap}
@@ -143,64 +164,68 @@ function SummaryCell({
         </span>
       </header>
 
-      <div className={styles.headlineLabel}>
-        {headline?.label ?? t('quota_management.summary_not_loaded')}
-      </div>
-      <div className={styles.figure}>
-        <span className={styles.total}>{formatPercent(total)}</span>
-        <span className={styles.capacity}>
-          {t('quota_management.summary_of_capacity', { capacity })}
-        </span>
-      </div>
+      <div className={styles.pools}>
+        <div className={styles.pool}>
+          <div className={styles.headlineLabel}>
+            {headline?.label ?? t('quota_management.summary_not_loaded')}
+          </div>
+          <div className={styles.figure}>
+            <span className={styles.total}>{formatPercent(total)}</span>
+            <span className={styles.capacity}>
+              {t('quota_management.summary_of_capacity', { capacity })}
+            </span>
+          </div>
 
-      <Segments
-        segments={segments}
-        weights={headline?.weighting?.weights}
-        label={segmentsLabel(t, headline, segments.length)}
-      />
-      {headline?.weighting && <WeightingNotes line={headline} notLoaded={notLoaded} />}
+          <Segments
+            segments={segments}
+            weights={headline?.weighting?.weights}
+            label={segmentsLabel(t, headline, segments.length)}
+          />
+          {headline?.weighting && <WeightingNotes line={headline} notLoaded={notLoaded} />}
 
-      {(group.unavailable ?? 0) > 0 && (
-        <div className={styles.unavailable}>
-          <span className={`${styles.mark} ${styles.markClosed}`} aria-hidden="true" />
-          {t('quota_management.summary_unavailable', { count: group.unavailable })}
+          {(group.unavailable ?? 0) > 0 && (
+            <div className={styles.unavailable}>
+              <span className={`${styles.mark} ${styles.markClosed}`} aria-hidden="true" />
+              {t('quota_management.summary_unavailable', { count: group.unavailable })}
+            </div>
+          )}
+
+          {headline?.nextResetMs != null && (
+            <ResetLine atMs={headline.nextResetMs} now={now} locale={i18n.resolvedLanguage} />
+          )}
+
+          {headline && <PaceLine pace={headline.pace} />}
         </div>
-      )}
 
-      {headline?.nextResetMs != null && (
-        <ResetLine atMs={headline.nextResetMs} now={now} locale={i18n.resolvedLanguage} />
-      )}
+        {summary.weighted.map((line) => (
+          <WeightedBlock
+            key={line.id}
+            label={line.label}
+            line={line}
+            notLoaded={notLoaded}
+            now={now}
+            locale={i18n.resolvedLanguage}
+          />
+        ))}
+        {sessionPending && (
+          <WeightedBlock
+            label={t('claude_quota.five_hour')}
+            line={null}
+            notLoaded={notLoaded}
+            now={now}
+            locale={i18n.resolvedLanguage}
+          />
+        )}
 
-      {headline && <PaceLine pace={headline.pace} />}
-
-      {summary.weighted.map((line) => (
-        <WeightedBlock
-          key={line.id}
-          label={line.label}
-          line={line}
-          notLoaded={notLoaded}
-          now={now}
-          locale={i18n.resolvedLanguage}
-        />
-      ))}
-      {sessionPending && (
-        <WeightedBlock
-          label={t('claude_quota.five_hour')}
-          line={null}
-          notLoaded={notLoaded}
-          now={now}
-          locale={i18n.resolvedLanguage}
-        />
-      )}
-
-      {summary.models.map((model) => (
-        <ModelBlock
-          key={model.line.id}
-          model={model}
-          notLoaded={notLoaded}
-          locale={i18n.resolvedLanguage}
-        />
-      ))}
+        {summary.models.map((model) => (
+          <ModelBlock
+            key={model.line.id}
+            model={model}
+            notLoaded={notLoaded}
+            locale={i18n.resolvedLanguage}
+          />
+        ))}
+      </div>
 
       {firstSecondary && (
         <div className={styles.secondary}>
@@ -291,10 +316,10 @@ function WeightedBlock({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={styles.model}>
+    <div className={`${styles.pool} ${styles.poolLead}`}>
       <div className={styles.headlineLabel}>{label}</div>
       <div className={styles.figure}>
-        <span className={styles.modelTotal}>{formatPercent(line?.totalRemaining ?? null)}</span>
+        <span className={styles.total}>{formatPercent(line?.totalRemaining ?? null)}</span>
         {line && (
           <span className={styles.capacity}>
             {t('quota_management.summary_of_capacity', { capacity: line.capacity })}
@@ -395,7 +420,7 @@ function ModelBlock({
   ].join(' · ');
 
   return (
-    <div className={styles.model}>
+    <div className={styles.pool}>
       <div className={styles.modelHead}>
         <span className={styles.headlineLabel}>{line.label}</span>
         {model.carrying > 0 && (
@@ -406,7 +431,7 @@ function ModelBlock({
         )}
       </div>
       <div className={styles.figure}>
-        <span className={styles.modelTotal}>{total}</span>
+        <span className={styles.total}>{total}</span>
         <span className={styles.capacity}>
           {t('quota_management.summary_of_capacity', { capacity: line.capacity })}
         </span>

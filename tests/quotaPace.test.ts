@@ -17,7 +17,13 @@ import {
   type LedgerSnapshot,
   type LedgerWindow,
 } from '@/features/quota/ledgerModel';
-import { computeWindowPace, type KnownPace } from '@/features/quota/paceModel';
+import {
+  computeWindowPace,
+  isRunningShort,
+  paceGapPoints,
+  type KnownPace,
+} from '@/features/quota/paceModel';
+import { buildPaceReading } from '@/features/quota/paceReading';
 import { AntigravityQuotaBody } from '@/features/quota/providers/antigravity/AntigravityQuotaBody';
 import { buildAntigravityLedger } from '@/features/quota/providers/antigravity/ledger';
 import { ClaudeQuotaBody } from '@/features/quota/providers/claude/ClaudeQuotaBody';
@@ -133,6 +139,80 @@ describe('computeWindowPace', () => {
     expect(reason({ ...weekly(50, 50), resetAtMs: NOW + 2 * WEEK_HOURS * HOUR_MS })).toBe(
       'invalid_cycle'
     );
+  });
+});
+
+describe('pace helpers shared by the ledger, the lanes and the health filter', () => {
+  test('the gap is the reserve in whole points, never less than one off pace', () => {
+    expect(paceGapPoints(known(weekly(50, 25)))).toBe(25);
+    expect(paceGapPoints(known(weekly(80, 50)))).toBe(30);
+    // Just past the deadband: 1.4 points rounds to 1, and never to "0% over pace".
+    expect(paceGapPoints(known(weekly(48.6, 50)))).toBe(1);
+  });
+
+  test('running short needs a projection that holds: over pace, past the early stretch', () => {
+    expect(isRunningShort(known(weekly(50, 25)))).toBe(true);
+    // Over pace, but only 5% into the cycle: one request could explain it.
+    expect(isRunningShort(known(weekly(80, 5)))).toBe(false);
+    expect(isRunningShort(known(weekly(50, 50)))).toBe(false);
+    expect(isRunningShort(known(weekly(80, 50)))).toBe(false);
+    expect(isRunningShort(computeWindowPace(weekly(null, 50), NOW))).toBe(false);
+  });
+});
+
+describe('pace reading in words', () => {
+  const t = i18n.t.bind(i18n) as TFunction;
+  const read = (window: LedgerWindow) =>
+    buildPaceReading(t, 'en', known(window), window.remaining as number, NOW);
+
+  test('over pace states the gap and when the window runs dry', () => {
+    expect(read(weekly(50, 25))).toEqual({
+      tone: 'over',
+      label: '25% over pace',
+      runout: 'empty in 1 day',
+      detail: '50% used with 25% of the window elapsed',
+    });
+  });
+
+  test('under pace states the gap and no run-out', () => {
+    expect(read(weekly(80, 50))).toMatchObject({
+      tone: 'under',
+      label: '30% under pace',
+      runout: null,
+    });
+  });
+
+  test('on pace has no figure to state', () => {
+    expect(read(weekly(50, 50))).toMatchObject({ tone: 'on', label: 'On pace', runout: null });
+  });
+
+  test('early cycles do not project a run-out', () => {
+    const reading = read(weekly(80, 5));
+    expect(reading.tone).toBe('over');
+    expect(reading.label).toBe('15% over pace');
+    expect(reading.runout).toBeNull();
+  });
+
+  test('an empty window is used up, whatever its pace', () => {
+    expect(read(weekly(0, 60))).toMatchObject({ tone: 'used_up', label: 'Used up', runout: null });
+  });
+
+  test('every locale words the gap and the run-out', async () => {
+    for (const locale of ['zh-CN', 'zh-TW', 'ru', 'vi', 'ko', 'tr']) {
+      await i18n.changeLanguage(locale);
+      const reading = buildPaceReading(
+        i18n.t.bind(i18n) as TFunction,
+        locale,
+        known(weekly(50, 25)),
+        50,
+        NOW
+      );
+      expect(reading.label).toContain('25');
+      expect(reading.runout).toBeTruthy();
+      expect(reading.label).not.toContain('{{');
+      expect(reading.runout).not.toContain('{{');
+    }
+    await i18n.changeLanguage('en');
   });
 });
 
@@ -257,8 +337,8 @@ describe('pace source contracts', () => {
     expect(pace).toContain('<span className={classes.srOnly}>{detail}</span>');
   });
 
-  test('early cycles do not project a run-out', () => {
-    expect(pace).toContain("pace.status === 'over' && !pace.early");
+  test('the reading keeps its run-out clause apart from the label', () => {
+    expect(pace).toContain('{runout && <span className={classes.paceDetail}>{runout}</span>}');
   });
 
   test('provider bodies stay stylesheet-free: pace classes come from the host', () => {
@@ -436,7 +516,8 @@ describe('card bodies pace their rows by ledger window id', () => {
     const [markup] = run();
     expect(markup.match(/class="paceMark"/g)?.length).toBe(rows);
     expect(markup.match(/class="pace paceOver"/g)?.length).toBe(rows);
-    expect(markup).toContain('Over pace · runs out');
+    expect(markup.match(/<span class="paceText">25% over pace<\/span>/g)?.length).toBe(rows);
+    expect(markup).toMatch(/<span class="paceDetail">empty in \d+ (day|days|hours)<\/span>/);
     expect(markup).toContain('50% used with 25% of the window elapsed');
   });
 
@@ -444,7 +525,7 @@ describe('card bodies pace their rows by ledger window id', () => {
     const quota: CodexQuotaState = { status: 'success', windows: [weeklyCodexLike] };
     const markup = render(CodexQuotaBody, quota, null);
     expect(markup).not.toContain('paceMark');
-    expect(markup).not.toContain('Over pace');
+    expect(markup).not.toContain('over pace');
   });
 
   test('a host stylesheet missing a pace class fails loudly', () => {

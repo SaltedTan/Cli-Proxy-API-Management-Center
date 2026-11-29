@@ -1,14 +1,25 @@
 /**
  * Claude plan windows, extra usage, and separate read-only dollar balances.
+ *
+ * Order is the hierarchy: the account-wide 5-hour and 7-day windows first (they
+ * gate every model), then per-model windows, then money (cloud session credits,
+ * extra usage, dollar balances). Each windowed row carries its pace next to its
+ * remaining share.
  */
 
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ClaudeQuotaState } from '@/types';
-import { buildResetDisplay, formatQuotaResetTime, resolveResetMs } from '@/utils/quota';
+import type { ClaudeQuotaState, ClaudeQuotaWindow } from '@/types';
+import {
+  buildResetDisplay,
+  CLAUDE_CLOUD_SESSION_CREDITS_ID,
+  formatQuotaResetTime,
+  resolveResetMs,
+} from '@/utils/quota';
 import { useNow } from '@/hooks/useNow';
 import { planValueClassForTier, resolveClaudeCardTier } from '../../cardTier';
 import { QuotaMeter } from '../../components/QuotaMeter';
+import { healthScope } from '../../health';
 import { formatPercent } from '../../ledgerModel';
 import { PacedMeter, QuotaRowPace } from '../../components/QuotaPace';
 import { QuotaResetLabel } from '../../components/QuotaResetLabel';
@@ -61,6 +72,49 @@ export function ClaudeQuotaBody({
       ].filter(Boolean)
     : [];
 
+  // Cloud session credits are a balance, not a limit: they sit with the money rows.
+  const creditWindows = windows.filter((window) => window.id === CLAUDE_CLOUD_SESSION_CREDITS_ID);
+  const limitWindows = windows.filter((window) => window.id !== CLAUDE_CLOUD_SESSION_CREDITS_ID);
+  const isAccountWindow = (window: ClaudeQuotaWindow) =>
+    healthScope('claude', window) === 'account';
+  const accountWindows = limitWindows.filter(isAccountWindow);
+  const scopedWindows = limitWindows.filter((window) => !isAccountWindow(window));
+  const dollarWindows = quota.dollarWindows ?? [];
+  const hasMoney = Boolean(extraUsage) || dollarWindows.length > 0 || creditWindows.length > 0;
+
+  const renderWindow = (window: ClaudeQuotaWindow, index: number, tier: 'primary' | 'scoped') => {
+    const used = window.usedPercent;
+    const clampedUsed = used === null ? null : Math.max(0, Math.min(100, used));
+    const remaining = clampedUsed === null ? null : Math.max(0, Math.min(100, 100 - clampedUsed));
+    const percentLabel = formatPercent(remaining);
+    const windowLabel = window.labelKey ? t(window.labelKey, window.labelParams) : window.label;
+    const resetDisplay = buildResetDisplay(window.resetLabel, window.resetAtMs, now, language);
+    const soon = window.id === soonestRowId;
+
+    return (
+      <div
+        key={window.id}
+        className={classes.quotaRow}
+        data-quota-tier={tier}
+        title={soon ? t('quota_management.soonest_row_hint') : undefined}
+      >
+        <div className={classes.quotaRowHeader}>
+          <span className={classes.quotaModel}>{windowLabel}</span>
+          <div className={classes.quotaMeta}>
+            <span className={classes.quotaPercent}>{percentLabel}</span>
+            {resetDisplay && (
+              <QuotaResetLabel display={resetDisplay} classes={classes} soon={soon} />
+            )}
+          </div>
+        </div>
+        <PacedMeter paceId={window.id}>
+          <QuotaMeter percent={remaining} classes={classes} index={index} />
+        </PacedMeter>
+        <QuotaRowPace paceId={window.id} />
+      </div>
+    );
+  };
+
   return (
     <>
       {quota.stale && (
@@ -84,126 +138,115 @@ export function ClaudeQuotaBody({
         </div>
       )}
       {afterPlan}
-      {/* Keep the extra-usage state with its label; only numeric usage goes on the right. */}
-      {extraUsage && (
-        <div className={classes.quotaRow}>
-          <div className={classes.quotaRowHeader}>
-            <div className={classes.claudeExtraUsageTitle}>
-              <span className={classes.quotaModel}>{t('claude_quota.extra_usage_label')}</span>
-              <span className={classes.claudeExtraUsageStatus}>{t(extraUsageStatusKey)}</span>
-            </div>
-            {extraUsage.utilization !== null && (
-              <div className={classes.quotaMeta}>
-                <span className={classes.quotaPercent}>
-                  {t('claude_quota.usage_utilization', { percent: extraUsage.utilization })}
-                </span>
-              </div>
-            )}
-          </div>
-          <div className={classes.quotaAmount}>
-            {t('claude_quota.usage_spent_limit', {
-              // Extra-usage amounts are minor units; dollar windows are already dollars.
-              spent: formatMoney(extraUsage.usedCredits, extraUsage.currency ?? 'USD', 100),
-              limit: formatMoney(extraUsage.monthlyLimit, extraUsage.currency ?? 'USD', 100),
-            })}
-          </div>
-          {extraUsageNotes.length > 0 && (
-            <div className={classes.quotaMeta}>
-              {extraUsageNotes.map((note, index) => (
-                <span
-                  key={note}
-                  className={index === 0 ? classes.quotaReset : classes.quotaResetRelative}
-                >
-                  {note}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {(quota.dollarWindows ?? []).map((balance) => {
-        const resetDisplay = buildResetDisplay(
-          formatQuotaResetTime(balance.resetsAt ?? undefined),
-          resolveResetMs([balance.resetsAt]),
-          now,
-          language
-        );
-        return (
-          <div key={balance.key} className={classes.quotaRow}>
-            <div className={classes.quotaRowHeader}>
-              <span className={classes.quotaModel} title={balance.key}>
-                {balance.key}
-              </span>
-              <div className={classes.quotaMeta}>
-                <span className={classes.quotaPercent}>
-                  {t('claude_quota.dollar_balance_remaining', {
-                    amount: formatMoney(balance.remainingDollars),
-                  })}
-                </span>
-              </div>
-            </div>
-            <div className={classes.quotaAmount}>
-              {t('claude_quota.usage_spent_limit', {
-                spent: formatMoney(balance.usedDollars),
-                limit: formatMoney(balance.limitDollars),
-              })}
-            </div>
-            <div className={classes.quotaMeta}>
-              <span className={classes.quotaReset}>{t('claude_quota.balance_reset')}</span>
-              {resetDisplay ? (
-                <QuotaResetLabel display={resetDisplay} classes={classes} />
-              ) : (
-                <span className={classes.quotaReset}>
-                  {t('claude_quota.balance_reset_unknown')}
-                </span>
-              )}
-            </div>
-          </div>
-        );
-      })}
-      {windows.length === 0 && !extraUsage && !quota.dollarWindows?.length ? (
+      {windows.length === 0 && !hasMoney ? (
         <div className={classes.quotaMessage}>{t('claude_quota.empty_windows')}</div>
       ) : (
-        windows.map((window, index) => {
-          const used = window.usedPercent;
-          const clampedUsed = used === null ? null : Math.max(0, Math.min(100, used));
-          const remaining =
-            clampedUsed === null ? null : Math.max(0, Math.min(100, 100 - clampedUsed));
-          const percentLabel = formatPercent(remaining);
-          const windowLabel = window.labelKey
-            ? t(window.labelKey, window.labelParams)
-            : window.label;
-          const resetDisplay = buildResetDisplay(
-            window.resetLabel,
-            window.resetAtMs,
-            now,
-            i18n.resolvedLanguage
-          );
-
-          const soon = window.id === soonestRowId;
-
-          return (
-            <div
-              key={window.id}
-              className={classes.quotaRow}
-              title={soon ? t('quota_management.soonest_row_hint') : undefined}
-            >
+        <>
+          {/* Account-wide windows lead: they gate every model on the subscription. */}
+          {accountWindows.length > 0 && (
+            <div className={classes.antigravityQuotaGroup}>
+              {accountWindows.map((window, index) => renderWindow(window, index, 'primary'))}
+            </div>
+          )}
+          {scopedWindows.length > 0 && (
+            <div className={classes.antigravityQuotaGroup}>
+              {accountWindows.length > 0 && (
+                <div className={classes.antigravityQuotaGroupHeader}>
+                  <span className={classes.antigravityQuotaGroupTitle}>
+                    {t('claude_quota.section_scoped')}
+                  </span>
+                </div>
+              )}
+              {scopedWindows.map((window, index) =>
+                renderWindow(window, accountWindows.length + index, 'scoped')
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {hasMoney && (
+        <div className={classes.antigravityQuotaGroup}>
+          {creditWindows.map((window, index) =>
+            renderWindow(window, limitWindows.length + index, 'scoped')
+          )}
+          {/* Keep the extra-usage state with its label; only numeric usage goes on the right. */}
+          {extraUsage && (
+            <div className={classes.quotaRow}>
               <div className={classes.quotaRowHeader}>
-                <span className={classes.quotaModel}>{windowLabel}</span>
+                <div className={classes.claudeExtraUsageTitle}>
+                  <span className={classes.quotaModel}>{t('claude_quota.extra_usage_label')}</span>
+                  <span className={classes.claudeExtraUsageStatus}>{t(extraUsageStatusKey)}</span>
+                </div>
+                {extraUsage.utilization !== null && (
+                  <div className={classes.quotaMeta}>
+                    <span className={classes.quotaPercent}>
+                      {t('claude_quota.usage_utilization', { percent: extraUsage.utilization })}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className={classes.quotaAmount}>
+                {t('claude_quota.usage_spent_limit', {
+                  // Extra-usage amounts are minor units; dollar windows are already dollars.
+                  spent: formatMoney(extraUsage.usedCredits, extraUsage.currency ?? 'USD', 100),
+                  limit: formatMoney(extraUsage.monthlyLimit, extraUsage.currency ?? 'USD', 100),
+                })}
+              </div>
+              {extraUsageNotes.length > 0 && (
                 <div className={classes.quotaMeta}>
-                  <span className={classes.quotaPercent}>{percentLabel}</span>
-                  {resetDisplay && (
-                    <QuotaResetLabel display={resetDisplay} classes={classes} soon={soon} />
+                  {extraUsageNotes.map((note, index) => (
+                    <span
+                      key={note}
+                      className={index === 0 ? classes.quotaReset : classes.quotaResetRelative}
+                    >
+                      {note}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {(quota.dollarWindows ?? []).map((balance) => {
+            const resetDisplay = buildResetDisplay(
+              formatQuotaResetTime(balance.resetsAt ?? undefined),
+              resolveResetMs([balance.resetsAt]),
+              now,
+              language
+            );
+            return (
+              <div key={balance.key} className={classes.quotaRow}>
+                <div className={classes.quotaRowHeader}>
+                  <span className={classes.quotaModel} title={balance.key}>
+                    {balance.key}
+                  </span>
+                  <div className={classes.quotaMeta}>
+                    <span className={classes.quotaPercent}>
+                      {t('claude_quota.dollar_balance_remaining', {
+                        amount: formatMoney(balance.remainingDollars),
+                      })}
+                    </span>
+                  </div>
+                </div>
+                <div className={classes.quotaAmount}>
+                  {t('claude_quota.usage_spent_limit', {
+                    spent: formatMoney(balance.usedDollars),
+                    limit: formatMoney(balance.limitDollars),
+                  })}
+                </div>
+                <div className={classes.quotaMeta}>
+                  <span className={classes.quotaReset}>{t('claude_quota.balance_reset')}</span>
+                  {resetDisplay ? (
+                    <QuotaResetLabel display={resetDisplay} classes={classes} />
+                  ) : (
+                    <span className={classes.quotaReset}>
+                      {t('claude_quota.balance_reset_unknown')}
+                    </span>
                   )}
                 </div>
               </div>
-              <PacedMeter paceId={window.id}>
-                <QuotaMeter percent={remaining} classes={classes} index={index} />
-              </PacedMeter>
-              <QuotaRowPace paceId={window.id} />
-            </div>
-          );
-        })
+            );
+          })}
+        </div>
       )}
     </>
   );

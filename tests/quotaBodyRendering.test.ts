@@ -11,12 +11,15 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import i18n from '@/i18n';
+import type { TFunction } from 'i18next';
 import { CodexQuotaBody } from '@/features/quota/providers/codex/CodexQuotaBody';
 import { ClaudeQuotaBody } from '@/features/quota/providers/claude/ClaudeQuotaBody';
 import { KimiQuotaBody } from '@/features/quota/providers/kimi/KimiQuotaBody';
 import { AntigravityQuotaBody } from '@/features/quota/providers/antigravity/AntigravityQuotaBody';
 import { PluginQuotaBody } from '@/features/quota/providers/plugin/PluginQuotaBody';
-import { QUOTA_CLASS_KEYS, bindQuotaClasses } from '@/features/quota/types';
+import { QuotaPaceProvider } from '@/features/quota/components/QuotaPace';
+import { buildClaudeLedger } from '@/features/quota/providers/claude/ledger';
+import { QUOTA_CLASS_KEYS, bindPaceClasses, bindQuotaClasses } from '@/features/quota/types';
 import { formatInstantShort } from '@/utils/quota';
 import { DAY_MS, HOUR_MS } from '@/utils/time/durations';
 import type {
@@ -265,6 +268,218 @@ describe('ClaudeQuotaBody', () => {
     expect(markup).toContain('08-06 04:00');
     expect(markup).toMatch(/2 hours/);
     expect(markup).toMatch(/4 days/);
+  });
+});
+
+describe('window hierarchy and pace', () => {
+  const paceClasses = bindPaceClasses(
+    new Proxy({}, { get: (_, key) => String(key) }) as Record<string, string>,
+    'test-host'
+  );
+  const t = i18n.t.bind(i18n) as TFunction;
+
+  /** Real Claude ids: the 5-hour and 7-day windows gate the account, the rest are per model. */
+  const claudeSubscription = (fiveHourUsed: number, opusUsed = 20): ClaudeQuotaState => ({
+    status: 'success',
+    planType: 'plan_max5',
+    windows: [
+      {
+        id: 'five-hour',
+        label: '5-hour',
+        usedPercent: fiveHourUsed,
+        resetLabel: '08-02 17:00',
+        resetAtMs: now + 3 * HOUR_MS, // 2 of 5 hours gone: 40% elapsed
+        periodHours: 5,
+      },
+      {
+        id: 'seven-day',
+        label: '7-day',
+        usedPercent: 40,
+        resetLabel: '08-06 04:00',
+        resetAtMs: now + 4 * DAY_MS, // 3 of 7 days gone: ~43% elapsed
+        periodHours: 168,
+      },
+      {
+        id: 'seven-day-opus',
+        label: 'Opus',
+        usedPercent: opusUsed,
+        resetLabel: '08-06 04:00',
+        resetAtMs: now + 4 * DAY_MS,
+        periodHours: 168,
+      },
+    ],
+  });
+  /** The body inside its host's pace provider, as a card or ledger detail renders it. */
+  const renderClaude = (quota: ClaudeQuotaState) =>
+    renderToStaticMarkup(
+      createElement(QuotaPaceProvider, {
+        snapshot: buildClaudeLedger(quota, t),
+        classes: paceClasses,
+        children: createElement(ClaudeQuotaBody, { quota, classes }),
+      })
+    );
+  /** Each quota row as { tier, markup }, in document order. */
+  const rows = (markup: string) =>
+    markup
+      .split('<div class="quotaRow"')
+      .slice(1)
+      .map((row) => ({ tier: row.match(/^ data-quota-tier="([^"]+)"/)?.[1], markup: row }));
+
+  test('Claude leads with the account windows and sets per-model windows apart', () => {
+    const markup = renderClaude(claudeSubscription(60));
+
+    expect(rows(markup).map((row) => row.tier)).toEqual(['primary', 'primary', 'scoped']);
+    // The per-model group is titled, and comes after both account windows.
+    const title = i18n.t('claude_quota.section_scoped');
+    expect(markup).toContain(`<span class="antigravityQuotaGroupTitle">${title}</span>`);
+    expect(markup.indexOf(title)).toBeGreaterThan(markup.indexOf('7-day'));
+    expect(markup.indexOf(title)).toBeLessThan(markup.indexOf('Opus'));
+  });
+
+  test('Claude reads the scope its payload states, ahead of the window id', () => {
+    const quota = claudeSubscription(60);
+    const markup = renderClaude({
+      ...quota,
+      windows: [
+        { ...quota.windows[2], id: 'seven-day-fable', scope: 'scoped', model: 'Fable' },
+        { ...quota.windows[0], scope: 'account' },
+        { ...quota.windows[1], scope: 'account' },
+      ],
+    });
+
+    // Payload order put the model window first; the account windows still lead.
+    expect(rows(markup).map((row) => row.tier)).toEqual(['primary', 'primary', 'scoped']);
+  });
+
+  test('Claude omits the per-model title when no account window is reported', () => {
+    const quota = claudeSubscription(60);
+    const markup = renderClaude({ ...quota, windows: quota.windows.slice(2) });
+
+    expect(rows(markup).map((row) => row.tier)).toEqual(['scoped']);
+    expect(markup).not.toContain(i18n.t('claude_quota.section_scoped'));
+  });
+
+  test('Claude keeps cloud session credits with the money rows, after every limit', () => {
+    const quota = claudeSubscription(60);
+    const markup = renderClaude({
+      ...quota,
+      windows: [
+        {
+          id: 'cloud-session-credits',
+          label: 'Cloud session credits',
+          scope: 'scoped',
+          usedPercent: 12,
+          resetLabel: '',
+          resetAtMs: null,
+          periodHours: null,
+        },
+        ...quota.windows,
+      ],
+    });
+
+    expect(rows(markup).map((row) => row.tier)).toEqual(['primary', 'primary', 'scoped', 'scoped']);
+    expect(markup.indexOf('Cloud session credits')).toBeGreaterThan(markup.indexOf('Opus'));
+  });
+
+  test('puts the pace tick where an even spend would leave the fill', () => {
+    // 40% of the 5-hour window has elapsed, so an even spend would have 60% left.
+    const [fiveHour] = rows(renderClaude(claudeSubscription(60)));
+
+    expect(fiveHour.markup).toMatch(
+      /<span class="paceMark" style="left:(59\.9\d*|60(\.0\d*)?)%" aria-hidden="true">/
+    );
+  });
+
+  test('says an over-pace window in words, with when it runs dry', () => {
+    // 60% used at 40% elapsed: 20 points ahead; at 30%/hour it empties 80 minutes from now.
+    const [fiveHour] = rows(renderClaude(claudeSubscription(60)));
+
+    expect(fiveHour.markup).toContain('<div class="pace paceOver"');
+    expect(fiveHour.markup).toContain('<span class="paceText">20% over pace</span>');
+    expect(fiveHour.markup).toContain('<span class="paceDetail">empty in 1 hour</span>');
+    expect(fiveHour.markup).toContain('title="60% used with 40% of the window elapsed"');
+  });
+
+  test('reads on-pace and under-pace windows without a run-out time', () => {
+    const [onPace] = rows(renderClaude(claudeSubscription(40)));
+    const [under] = rows(renderClaude(claudeSubscription(15)));
+
+    expect(onPace.markup).toContain('<div class="pace paceOn"');
+    expect(onPace.markup).toContain('<span class="paceText">On pace</span>');
+    expect(under.markup).toContain('<div class="pace paceUnder"');
+    expect(under.markup).toContain('<span class="paceText">25% under pace</span>');
+    for (const row of [onPace, under]) {
+      expect(row.markup).not.toContain('paceDetail');
+      expect(row.markup).not.toContain('empty in');
+    }
+  });
+
+  test('a used-up window says so and adds nothing else', () => {
+    const [fiveHour] = rows(renderClaude(claudeSubscription(100)));
+
+    expect(fiveHour.markup).toContain('<div class="pace paceUsedUp"');
+    expect(fiveHour.markup).toContain('<span class="paceText">Used up</span>');
+    expect(fiveHour.markup).not.toContain('paceDetail');
+  });
+
+  test('a window with no period or a passed reset gets neither tick nor pace line', () => {
+    const quota = claudeSubscription(60);
+    const noPeriod = renderClaude({
+      ...quota,
+      windows: [{ ...quota.windows[0], periodHours: null }],
+    });
+    const passed = renderClaude({
+      ...quota,
+      windows: [{ ...quota.windows[0], resetAtMs: now - HOUR_MS }],
+    });
+
+    for (const markup of [noPeriod, passed]) {
+      expect(markup).toContain('quotaBarFill');
+      expect(markup).not.toContain('paceMark');
+      expect(markup).not.toContain('class="pace ');
+    }
+  });
+
+  test('other providers mark the windows that gate the whole account', () => {
+    const codex = renderToStaticMarkup(
+      createElement(CodexQuotaBody, {
+        classes,
+        quota: {
+          status: 'success',
+          planType: 'pro',
+          windows: [
+            {
+              id: 'five-hour',
+              label: '5-hour limit',
+              usedPercent: 80,
+              resetLabel: '',
+              resetAtMs: now + 4 * HOUR_MS,
+              periodHours: 5,
+            },
+            {
+              id: 'code-review-weekly',
+              label: 'Code review',
+              usedPercent: 10,
+              resetLabel: '',
+              resetAtMs: now + 4 * DAY_MS,
+              periodHours: 168,
+            },
+          ],
+        },
+      })
+    );
+
+    expect(rows(codex).map((row) => row.tier)).toEqual(['primary', 'scoped']);
+  });
+
+  test('the pace line is localized', async () => {
+    await i18n.changeLanguage('zh-CN');
+    try {
+      const [fiveHour] = rows(renderClaude(claudeSubscription(60)));
+      expect(fiveHour.markup).toContain('<span class="paceText">超出节奏 20%</span>');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import {
   buildTimelineLane,
   laneHasWindow,
   pickLaneWindow,
+  lanePace,
   projectLane,
   projectResetCredits,
   startOfDay,
@@ -174,6 +175,130 @@ describe('projectLane', () => {
 
     expect(partial?.usedFillPercent).toBeCloseTo(expected, 5);
     expect(partial?.usedFillPercent ?? 100).toBeLessThan(60);
+  });
+
+  test('draws the gap between usage and the clock as a pace band', () => {
+    // Window: Mon 07/27 00:00 → Mon 08/03 00:00, wholly inside the fortnight.
+    // Now is Wed 07/29 12:00: 2.5 of 7 days gone (~35.7% elapsed).
+    const now = at(2026, 6, 29, 12);
+    const reset = at(2026, 7, 3, 0);
+    const start = reset - 7 * DAY_MS;
+    const live = (remaining: number) =>
+      projectLane(
+        lane({ anchorMs: reset, remaining }),
+        span.startMs,
+        span.endMs,
+        now,
+        'weekly'
+      ).find((window) => window.state === 'live');
+    const elapsed = ((now - start) / (reset - start)) * 100;
+
+    // 70% used: usage runs past now. The band covers [now, used edge].
+    const over = live(30);
+    expect(over?.pace?.status).toBe('over');
+    expect(over?.paceBand?.kind).toBe('over');
+    expect(over?.paceBand?.leftPercent).toBeCloseTo(elapsed, 5);
+    expect(over?.paceBand?.widthPercent).toBeCloseTo(70 - elapsed, 5);
+    // The band ends exactly where the used fill ends.
+    expect((over?.paceBand?.leftPercent ?? 0) + (over?.paceBand?.widthPercent ?? 0)).toBeCloseTo(
+      over?.usedFillPercent ?? -1,
+      5
+    );
+
+    // 10% used: usage stops short of now. The band covers [used edge, now].
+    const under = live(90);
+    expect(under?.pace?.status).toBe('under');
+    expect(under?.paceBand?.kind).toBe('under');
+    expect(under?.paceBand?.leftPercent).toBeCloseTo(10, 5);
+    expect(under?.paceBand?.widthPercent).toBeCloseTo(elapsed - 10, 5);
+
+    // On pace (within the one-point deadband) there is a pace, but no gap worth drawing.
+    const onPace = live(100 - elapsed);
+    expect(onPace?.pace?.status).toBe('on');
+    expect(onPace?.paceBand).toBeNull();
+  });
+
+  test('clips the pace band with the bar when the week cuts off its start', () => {
+    // Same clipped window as above: began Wednesday, the fortnight opens Sunday.
+    const reset = at(2026, 9, 29, 16, 44);
+    const now = at(2026, 9, 26, 12);
+    const sunday = timelineSpan('weekly', 0, now);
+    const clipped = projectLane(
+      lane({ anchorMs: reset, periodHours: 24 * 7, remaining: 90 }),
+      sunday.startMs,
+      sunday.endMs,
+      now,
+      'weekly'
+    ).find((window) => window.state === 'live');
+
+    // 10% used ended before Sunday, so the headroom band starts at the bar's left edge.
+    expect(clipped?.startMs).toBeLessThan(sunday.startMs);
+    expect(clipped?.paceBand?.kind).toBe('under');
+    expect(clipped?.paceBand?.leftPercent).toBe(0);
+    expect(clipped?.paceBand?.widthPercent).toBeCloseTo(
+      ((now - sunday.startMs) / (reset - sunday.startMs)) * 100,
+      5
+    );
+  });
+
+  test('projected windows carry no pace', () => {
+    const windows = projectLane(lane(), span.startMs, span.endMs, at(2026, 6, 29, 12), 'weekly');
+    for (const window of windows.filter((w) => w.state !== 'live')) {
+      expect(window.pace).toBeNull();
+      expect(window.paceBand).toBeNull();
+    }
+    // Once the reported reset has passed, the live window is a projection too.
+    const afterReset = projectLane(lane(), span.startMs, span.endMs, at(2026, 6, 30, 12), 'weekly');
+    expect(afterReset.find((w) => w.state === 'live')?.pace).toBeNull();
+  });
+
+  test('lanePace reads the anchored window, and nothing once it has reset', () => {
+    const anchored = lane({ anchorMs: at(2026, 7, 3, 0), remaining: 30 });
+
+    expect(lanePace(anchored, at(2026, 6, 29, 12))?.status).toBe('over');
+    expect(lanePace(anchored, at(2026, 7, 4, 0))).toBeNull();
+    expect(lanePace(lane({ remaining: null }), at(2026, 6, 29, 12))).toBeNull();
+    expect(lanePace(lane({ anchorMs: null }), at(2026, 6, 29, 12))).toBeNull();
+  });
+
+  test('a lane whose period was guessed draws bars but is not paced', () => {
+    const guessed = lane({ anchorMs: at(2026, 7, 3, 0), remaining: 30, periodEstimated: true });
+    const now = at(2026, 6, 29, 12);
+
+    expect(lanePace(guessed, now)).toBeNull();
+    const live = projectLane(guessed, span.startMs, span.endMs, now, 'weekly').find(
+      (window) => window.state === 'live'
+    );
+    expect(live?.usedFillPercent).toBeGreaterThan(0);
+    expect(live?.pace).toBeNull();
+    expect(live?.paceBand).toBeNull();
+  });
+
+  test('a Kimi month read off its label carries the guess into its lane', () => {
+    const reset = at(2026, 7, 20, 0);
+    const kimi = (periodEstimated: boolean) =>
+      buildTimelineLane({
+        name: 'kimi.json',
+        displayName: 'kimi.json',
+        provider: 'kimi',
+        quota: {
+          status: 'success',
+          rows: [
+            {
+              label: 'Monthly',
+              used: 70,
+              limit: 100,
+              resetAtMs: reset,
+              periodHours: 720,
+              periodEstimated,
+            },
+          ],
+        } as never,
+      });
+
+    expect(kimi(true).periodEstimated).toBe(true);
+    expect(lanePace(kimi(true), at(2026, 7, 10, 0))).toBeNull();
+    expect(lanePace(kimi(false), at(2026, 7, 10, 0))?.status).toBe('over');
   });
 
   test('clips bars to the visible span', () => {

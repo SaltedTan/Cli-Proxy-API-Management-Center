@@ -1,39 +1,82 @@
 @use '../../../styles/mixins' as *;
 
 /* ============================================================
- * 账本视图：按提供商分组的行，窗口列在同组内对齐。
- * 行没有卡片底，只靠细分隔线 —— 列对齐本身就是结构。
- * 窄容器（侧栏展开 / 平板）下改为身份 + 动作一行、窗口逐行堆叠。
+ * 账本视图：按提供商分组的面板，窗口列在同组内对齐。
+ *
+ * 一行自左向右三步读完：
+ *   身份（名称 / 套餐徽章 / 健康 chip / 代理不可用原因）
+ *   → 每个窗口一格，格格同形：剩余占比 + 重置倒计时 / 水位条 + 匀速刻度 / 节奏判词
+ *   → 车道一行（仅带模型限额的分组）：每个模型此刻能否服务、由哪个窗口决定。
+ * 列头在面板顶部只出现一次；格内自带的标题仅供读屏，窄容器里列头隐藏、标题显形。
+ * 窄容器（侧栏展开 / 平板）下改为身份 + 动作一行、窗口在下方并排或堆叠。
  * ============================================================ */
 
 .ledger {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 18px;
   min-width: 0;
 }
 
+/* ---------- 分组面板 ---------- */
+
 .group {
+  --ledger-gap: 26px;
+  --ledger-pad: 16px;
+
   display: flex;
   flex-direction: column;
   min-width: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
 }
 
 .groupTitle {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0 0 2px;
-  font-size: 15px;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 12px var(--ledger-pad) 4px;
+  font-size: 14px;
   font-weight: 650;
   color: var(--text-primary);
 }
 
+.groupIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.groupIconImage {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.groupIconFallback {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
 .groupCount {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-tertiary);
+  padding: 0 7px;
+  border-radius: $radius-full;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  font-family: $font-mono;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -46,14 +89,44 @@
 .row {
   display: grid;
   grid-template-columns:
-    minmax(170px, 1.2fr)
+    minmax(180px, 0.95fr)
     repeat(var(--ledger-cols, 1), minmax(0, 1fr))
     auto;
-  align-items: center;
-  gap: 12px 28px;
-  padding: 17px 0;
-  border-bottom: 1px solid var(--border-color);
+  align-items: start;
+  gap: 12px var(--ledger-gap);
+  padding: 15px var(--ledger-pad);
+  border-top: 1px solid var(--border-color);
   min-width: 0;
+}
+
+/* 代理不会选用的凭证：读数仅供参考，水位与节奏整体退后一档 */
+.row[data-blocked] .cells {
+  opacity: 0.55;
+}
+
+/* ---------- 列头（每组一次） ---------- */
+
+.columnHead {
+  align-items: end;
+  padding-top: 6px;
+  padding-bottom: 8px;
+  border-top: 0;
+}
+
+.columnHeadLabel {
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  @include text-ellipsis;
+}
+
+/* 占位的动作列：只撑出与数据行相同的宽度，不显示 */
+.columnHeadSpacer {
+  height: 0;
+  visibility: hidden;
 }
 
 /* ---------- 身份列 ---------- */
@@ -61,32 +134,102 @@
 .identity {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  align-items: flex-start;
+  gap: 7px;
   min-width: 0;
 }
 
 .name {
+  max-width: 100%;
   font-family: $font-mono;
   font-size: 13.5px;
   font-weight: 650;
   letter-spacing: 0.01em;
+  line-height: 1.35;
   color: var(--text-primary);
   @include text-ellipsis;
 }
 
-.plan {
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-  @include text-ellipsis;
+.identityMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
-/* ---------- 窗口列 ---------- */
+/* 套餐徽章沿用卡片的定稿样式（金卡 / 和田玉）；这里只约束排版，不改配方。 */
+.plan {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 代理层面的门：停用 / 不可用 / 被暂停。与额度健康分开陈述。 */
+.gate {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+}
+
+.gateBlocked {
+  color: var(--viz-failure);
+}
+
+.gatePaused {
+  color: var(--amber-color);
+
+  &::before {
+    border-radius: 0;
+    width: 3px;
+    box-shadow: 4px 0 0 currentColor;
+    margin-right: 4px;
+  }
+}
+
+/* ---------- 窗口列 ----------
+ * 与行网格的窗口轨道等宽等距（都是 1fr + 同一列距），所以各行的格、列头对齐。 */
+
+.cells {
+  grid-column: 2 / span var(--ledger-cols, 1);
+  display: grid;
+  grid-template-columns: repeat(var(--ledger-cols, 1), minmax(0, 1fr));
+  gap: 14px var(--ledger-gap);
+  min-width: 0;
+}
 
 .cell {
   display: flex;
   flex-direction: column;
   gap: 7px;
   min-width: 0;
+}
+
+/* 宽布局：标题由列头承担，格内标题只给读屏 */
+.cellLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .cellHead {
@@ -97,28 +240,44 @@
   min-width: 0;
 }
 
-.cellLabel {
-  min-width: 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-  @include text-ellipsis;
-}
-
-.cellPercent {
-  flex-shrink: 0;
-  font-size: 14px;
-  font-weight: 650;
+.cellFigure {
+  flex: none;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
-.cellReset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 6px;
+.cellUnit {
+  margin-left: 1px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.cellLeft {
+  margin-left: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-tertiary);
+}
+
+.cellUsedUp .cellFigure {
+  color: var(--viz-failure);
+}
+
+.resetRelative,
+.resetUrgent,
+.resetNone {
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  @include text-ellipsis;
 }
 
 .resetRelative {
@@ -131,23 +290,44 @@
   font-weight: 600;
 }
 
-.resetAbsolute {
+.resetNone {
   color: var(--text-tertiary);
 }
 
-.resetAbsoluteAfter {
-  color: var(--text-tertiary);
-
-  &::before {
-    content: '·';
-    margin-right: 6px;
-  }
+/* 水位条比卡片粗一档：账本是扫读面，条是主角。刻度的上下出头跟着条走。 */
+.cellMeter > :first-child {
+  height: 8px;
 }
 
-/* 节奏判词（样式见 QuotaPace.module.scss）：与上一行重置时间同字号。
+.cellFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 17px;
+}
+
+/* 节奏判词（样式见 QuotaPace.module.scss）。
  * 嵌套提高特异性，不依赖两个模块在产物里的先后顺序。 */
-.cell .cellPace {
-  font-size: 12.5px;
+.cellFoot .cellPace {
+  flex: 1 1 auto;
+  /* 格子窄时「何时用尽」折到下一行，而不是被截断 */
+  flex-wrap: wrap;
+  row-gap: 1px;
+  font-size: 12px;
+}
+
+.cellPaceNone {
+  flex: 1 1 auto;
+}
+
+.resetAbsolute {
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
 /* idle / loading / error / 空消息：横跨所有窗口列 */
@@ -189,13 +369,13 @@
 .loading {
   display: grid;
   grid-template-columns: repeat(var(--ledger-cols, 1), minmax(0, 1fr));
-  gap: 28px;
+  gap: var(--ledger-gap);
 }
 
 .skeletonCell {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .skeletonLabel,
@@ -224,13 +404,13 @@
 }
 
 .skeletonLabel {
-  width: 55%;
-  height: 10px;
+  width: 45%;
+  height: 14px;
 }
 
 .skeletonTrack {
   width: 100%;
-  height: 6px;
+  height: 8px;
 }
 
 .error {
@@ -263,54 +443,54 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 2px;
+  /* 图标按钮比首行文字高：上提一点，让图标与剩余占比同一条基线带 */
+  margin-top: -4px;
 }
 
 .more {
-  margin-right: 2px;
-  font-size: 12px;
+  margin-right: 4px;
+  font-size: 11.5px;
   color: var(--text-tertiary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.iconAction,
-.refresh {
+.iconAction {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  width: 30px;
   height: 30px;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--text-tertiary);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
-    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
+    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out);
+
+  svg {
+    display: block;
+  }
 
   &:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.45;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.94);
   }
 
   &:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 1px;
   }
-}
-
-.iconAction {
-  width: 30px;
-  padding: 0;
-}
-
-.refresh {
-  padding: 0 9px;
 }
 
 .chevron,
@@ -339,112 +519,104 @@
     color: var(--text-secondary);
   }
 
-  .iconAction:hover:not(:disabled),
-  .refresh:hover:not(:disabled) {
+  .iconAction:hover:not(:disabled) {
     background: color-mix(in srgb, var(--bg-tertiary) 55%, transparent);
     color: var(--text-primary);
   }
 }
 
-/* ---------- 代理暂停（身份列）---------- */
+/* ---------- 车道：每个模型一条，另加「其他模型」一条 ----------
+ * 车道只用文字陈述「此刻能否服务该模型」以及由哪个窗口决定 —— 数字都已画在
+ * 上面的窗口格里，这里不再重复水位条。排在窗口格正下方，与其左缘对齐。 */
 
-.paused {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--viz-failure);
-  @include text-ellipsis;
-}
-
-/* ---------- 车道：每个模型一列，另加「其他模型」一列 ----------
- * 车道说明「此刻能否服务该模型」以及由哪个窗口决定；原始窗口留在下方的限额条。
- * 宽布局下列头只出现一次（laneHead），每条车道自带的标题仅供读屏；
- * 窄容器里列头隐藏、车道标题显形。 */
-
-.laneHead {
-  padding: 0 0 8px;
-  align-items: end;
-}
-
-.laneHeadLabel {
+.lanes {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
   min-width: 0;
-  font-size: 11.5px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.lanesLabel {
+  flex: none;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-tertiary);
-  @include text-ellipsis;
 }
 
-/* 与行内动作同宽的隐形占位：各行是独立网格，靠它让列头与车道对齐 */
-.laneHeadSpacer {
-  visibility: hidden;
-}
-
-.laneRow {
-  align-items: start;
-}
-
-.lane,
-.laneMissing {
-  position: relative;
+.laneList {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 4px 20px;
   min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.laneMissing {
-  justify-content: center;
-  min-height: 64px;
+.lane {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  min-width: 0;
   font-size: 12.5px;
-  color: var(--text-tertiary);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
 .laneTitle {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  font-weight: 650;
+  color: var(--text-primary);
   white-space: nowrap;
-  border: 0;
-}
 
-.laneTop {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
+  /* 说同一件事的相邻车道并成一条：标题之间用顿号式的间隔号连接 */
+  & + &::before {
+    content: '·';
+    margin-right: 7px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+  }
 }
 
 .laneStatus {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: 13.5px;
-  font-weight: 650;
+  gap: 5px;
+  font-weight: 600;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 /* 状态记号：形状 + 颜色双编码（圆 = 可用，三角 = 即将用尽，半色圆 = 部分模型暂停，方块 = 已暂停） */
 .statusMark {
   flex-shrink: 0;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: $radius-full;
   background: var(--text-tertiary);
 }
 
-.statusOpen .statusMark {
-  background: var(--viz-success);
+.statusOpen {
+  .statusMark {
+    background: var(--viz-success);
+  }
+
+  /* 可用是常态：状态词退后，让需要注意的车道跳出来 */
+  .laneStatus {
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
 }
 
 .statusTight .statusMark {
-  width: 10px;
+  width: 9px;
   border-radius: 0;
   background: var(--amber-color);
   clip-path: polygon(50% 4%, 100% 96%, 0 96%);
@@ -460,162 +632,34 @@
   background: linear-gradient(90deg, var(--viz-success) 50%, var(--viz-failure) 50%);
 }
 
-.lanePercent {
-  flex-shrink: 0;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-}
-
-.laneGate {
-  display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  font-size: 13px;
+.statusUnknown .laneStatus {
   color: var(--text-secondary);
-}
-
-.laneGateLabel {
-  min-width: 0;
-  @include text-ellipsis;
-}
-
-/* 换行只发生在片段之间，不把「refills Sun 17:54」拆成两行 */
-.laneCaution {
-  color: var(--amber-text);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .laneAside {
-  color: var(--text-tertiary);
-  white-space: nowrap;
-}
-
-.laneCaution::before,
-.laneAside::before {
-  content: '·';
-  margin: 0 6px;
-  color: var(--text-tertiary);
-  font-weight: 400;
-}
-
-.laneFoot {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-secondary);
-}
-
-.laneNote {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.laneModelPauses {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* ---------- 限额条：车道行的全部原始窗口 ---------- */
-
-.chips {
-  grid-column: 2 / span var(--ledger-cols, 1);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
   min-width: 0;
-}
-
-/* 与首行限额片同高，换行后仍对齐第一行 */
-.chipsLabel {
-  align-self: flex-start;
-  line-height: 24px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-/* 零基准：列表留在标签旁，在内部换行，而不是整体掉到下一行 */
-.chipList {
-  flex: 1 1 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-full;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  white-space: nowrap;
-}
 
-/* 正在决定某条车道的窗口 */
-.chipDeciding {
-  border-color: var(--text-secondary);
-
-  .chipLabel {
-    color: var(--text-primary);
-    font-weight: 650;
+  &::before {
+    content: '·';
+    margin-right: 7px;
+    color: var(--text-quaternary);
   }
 }
 
-.chipLabel {
-  min-width: 0;
-  @include text-ellipsis;
+.laneMissing {
+  .laneTitle,
+  .laneAside {
+    font-weight: 500;
+    color: var(--text-tertiary);
+  }
 }
 
-.chipBar {
-  flex-shrink: 0;
-  width: 26px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: $radius-full;
-  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
-}
-
-.chipFill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-}
-
-.chipHigh {
-  background: var(--viz-success);
-}
-
-.chipMedium {
-  background: var(--quota-medium-color);
-}
-
-.chipLow {
-  background: var(--viz-failure);
-}
-
-.chipPercent {
-  font-weight: 650;
-  color: var(--text-primary);
-}
-
-.chipReset {
+.laneNote {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--text-tertiary);
 }
 
@@ -630,66 +674,85 @@
   padding: 14px 16px;
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  background: var(--bg-secondary);
 
   &[hidden] {
     display: none;
   }
 }
 
-/* ---------- 中等容器：车道行把身份 + 动作放到首行，车道并排占满宽度 ---------- */
+/* ---------- 中等容器：车道行把身份 + 动作放到首行，窗口格并排占满宽度 ----------
+ * 带车道的分组最多四列窗口，挤在身份与动作之间会把节奏判词截断。 */
 
 /* 须在窄容器规则之前：同优先级时窄容器的 .row 模板后声明而胜出 */
 @container (max-width: 960px) {
   .laneRow {
-    grid-template-columns: repeat(var(--ledger-cols, 1), minmax(0, 1fr)) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .laneRow .identity {
     grid-row: 1;
-    grid-column: 1 / -2;
+    grid-column: 1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
   }
 
   .laneRow .actions {
     grid-row: 1;
-    grid-column: -2 / -1;
+    grid-column: 2;
+    margin-top: 0;
   }
 
-  .laneRow .chips {
+  .laneRow .cells,
+  .laneRow .span,
+  .laneRow .lanes {
     grid-column: 1 / -1;
   }
 
-  .laneHead {
+  /* 列数由可用宽度决定：一格不窄于 200px，放不下的窗口换到下一行 */
+  .laneRow .cells {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+
+  /* 格内已自带标题，不再需要空格占位来对齐列头 */
+  .laneRow .cellEmpty {
     display: none;
   }
 
-  .laneTitle {
+  /* 列头只对齐宽布局的轨道；车道行改版后由格内标题接手 */
+  .columnHead {
+    display: none;
+  }
+
+  .cellLabel {
     position: static;
     width: auto;
     height: auto;
     margin: 0;
-    overflow: visible;
+    overflow: hidden;
     clip-path: none;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 650;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--text-tertiary);
+    text-overflow: ellipsis;
   }
 
-  /* 标题可见后与相邻车道顶部对齐，不再垂直居中 */
-  .laneMissing {
-    justify-content: flex-start;
-    min-height: 0;
+  /* 无车道的分组在这个宽度仍是一行：身份 | 窗口 | 动作，只是列距收紧 */
+  .group {
+    --ledger-gap: 18px;
   }
 }
 
-/* ---------- 窄容器：身份 + 动作一行，窗口堆叠 ---------- */
+/* ---------- 窄容器：身份 + 动作一行，窗口两列并排 ---------- */
 
 @container (max-width: 720px) {
   .row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 14px 12px;
+    gap: 12px;
   }
 
   .identity {
@@ -700,33 +763,50 @@
   .actions {
     grid-row: 1;
     grid-column: 2;
+    margin-top: 0;
   }
 
-  .cell,
+  .cells,
   .span,
-  .lane,
-  .laneMissing,
-  .chips {
+  .lanes {
     grid-column: 1 / -1;
   }
 
+  .cells,
+  .laneRow .cells,
   .loading {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .refresh {
-    padding: 0 7px;
+  .cellEmpty {
+    display: none;
+  }
+
+  .group {
+    --ledger-pad: 13px;
+  }
+}
+
+/* ---------- 手机宽度：窗口逐格堆叠 ---------- */
+
+@container (max-width: 440px) {
+  .cells,
+  .laneRow .cells,
+  .loading {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .idle,
   .iconAction,
-  .refresh,
   .chevron,
   .chevronOpen {
     transition: none;
+  }
+
+  .iconAction:active:not(:disabled) {
+    transform: none;
   }
 
   .skeletonLabel,

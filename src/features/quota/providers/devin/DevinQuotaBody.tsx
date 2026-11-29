@@ -38,7 +38,7 @@ export function DevinQuotaBody({ quota, classes }: QuotaBodyProps<DevinQuotaStat
         const soon = window.id === urgentRow;
         const label = t(`devin_quota.${window.id}`);
         return (
-          <div key={window.id} className={classes.quotaRow}>
+          <div key={window.id} className={classes.quotaRow} data-quota-tier="primary">
             <div className={classes.quotaRowHeader}>
               <span className={classes.quotaModel}>{label}</span>
               <div className={classes.quotaMeta}>

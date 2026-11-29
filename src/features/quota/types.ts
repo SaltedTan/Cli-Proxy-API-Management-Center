@@ -111,6 +111,8 @@ export interface PaceClassMap {
   pace: string;
   paceDot: string;
   paceText: string;
+  /** The run-out clause after the label (`empty in 1 hour`). */
+  paceDetail: string;
   paceOver: string;
   paceOn: string;
   paceUnder: string;
@@ -124,6 +126,7 @@ const PACE_CLASS_KEYS: readonly (keyof PaceClassMap)[] = [
   'pace',
   'paceDot',
   'paceText',
+  'paceDetail',
   'paceOver',
   'paceOn',
   'paceUnder',

@@ -6,6 +6,12 @@
  * evening is a very different position from four staggered across a week, and
  * no per-card percentage shows that.
  *
+ * Each lane is also a pace reading. Its head states the anchored window's
+ * remaining share and pace in words; its live bar draws the same thing as
+ * geometry — usage filled from the window's start, the clock as the "now"
+ * line, and the gap between them hatched (past now = ahead of the clock, short
+ * of now = headroom).
+ *
  * All projection maths lives in quotaTimelineModel.ts — this file is layout
  * only. (The model is named ...Model rather than matching this component,
  * because a case-insensitive filesystem cannot hold both QuotaTimeline.tsx and
@@ -13,7 +19,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatRelativeInstant, TYPE_COLORS } from '@/utils/quota';
 import { getQuotaCacheKey, getQuotaDisplayName } from '@/utils/quota/identity';
@@ -23,6 +29,7 @@ import type { ResolvedTheme, ThemeColors } from '@/types';
 import {
   buildTimelineLanes,
   laneHasWindow,
+  lanePace,
   projectLane,
   projectResetCredits,
   timelineCells,
@@ -30,10 +37,12 @@ import {
   HOUR_MS,
 } from '../quotaTimelineModel';
 import type { TimelineLane, TimelineMode } from '../quotaTimelineModel';
-import { formatPercent } from '../ledgerModel';
+import { displayPercent, formatPercent } from '../ledgerModel';
 import type { QuotaFileEntry } from '../logic';
+import type { KnownPace } from '../paceModel';
 import type { QuotaCardState } from '../providers';
 import { resolveAntigravityGroupLabelKey } from '../providers/antigravity/labels';
+import { buildPaceReading } from '../paceReading';
 import styles from './QuotaTimeline.module.scss';
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
@@ -64,6 +73,13 @@ export interface QuotaTimelineProps {
   initialMode?: TimelineMode;
   /** Injectable initial date offset for tests/screenshots; defaults to the current period. */
   initialOffset?: number;
+  /**
+   * Shown in place of the chart while no credential has a window to draw.
+   * Omitted, the component renders nothing, as it always has.
+   */
+  fallback?: ReactNode;
+  /** Host content placed under the chart and legend (for example a "load the rest" action). */
+  footer?: ReactNode;
 }
 
 export function QuotaTimeline({
@@ -74,6 +90,8 @@ export function QuotaTimeline({
   now: nowProp,
   initialMode = 'weekly',
   initialOffset = 0,
+  fallback = null,
+  footer,
 }: QuotaTimelineProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<TimelineMode>(initialMode);
@@ -165,7 +183,7 @@ export function QuotaTimeline({
       ? ((now - span.startMs) / (span.endMs - span.startMs)) * 100
       : null;
 
-  if (!hasAnyLane) return null;
+  if (!hasAnyLane) return fallback;
 
   const windowsTitle = t('quota_management.windows_title', { defaultValue: 'Quota windows' });
   // How the bars are drawn: occasional knowledge, so it sits behind the title, not under the chart.
@@ -183,7 +201,7 @@ export function QuotaTimeline({
   return (
     <section className={styles.timeline}>
       <header className={styles.head}>
-        <div>
+        <div className={styles.heading}>
           <div className={styles.titleRow}>
             <h2 className={styles.title}>{windowsTitle}</h2>
             {lanes.length > 0 && <InfoTip content={chartNote} label={windowsTitle} />}
@@ -269,6 +287,11 @@ export function QuotaTimeline({
                 {t('quota_management.windows_credential', { defaultValue: 'Credential' })}
               </div>
               <div className={styles.axisCells}>
+                {nowPercent !== null && (
+                  <span className={styles.nowFlag} style={{ left: `${nowPercent}%` }}>
+                    {t('quota_management.windows_now', { defaultValue: 'Now' })}
+                  </span>
+                )}
                 {cells.map((cell) => (
                   <div
                     key={cell.at}
@@ -309,6 +332,18 @@ export function QuotaTimeline({
             {t('quota_management.windows_legend_current', { defaultValue: 'current window' })}
           </span>
           <span className={styles.legendItem}>
+            <span className={`${styles.swatch} ${styles.swatchUsed}`} />
+            {t('quota_management.windows_legend_used', { defaultValue: 'used so far' })}
+          </span>
+          <span className={styles.legendItem}>
+            <span className={`${styles.swatch} ${styles.swatchOver}`} />
+            {t('quota_management.windows_legend_over', { defaultValue: 'ahead of the clock' })}
+          </span>
+          <span className={styles.legendItem}>
+            <span className={`${styles.swatch} ${styles.swatchUnder}`} />
+            {t('quota_management.windows_legend_under', { defaultValue: 'headroom' })}
+          </span>
+          <span className={styles.legendItem}>
             <span className={`${styles.swatch} ${styles.swatchNext}`} />
             {t('quota_management.windows_legend_upcoming', { defaultValue: 'upcoming' })}
           </span>
@@ -324,7 +359,23 @@ export function QuotaTimeline({
           </span>
         </footer>
       )}
+
+      {footer}
     </section>
+  );
+}
+
+/**
+ * Pace in the same words the ledger and cards use (`14% over pace`), with a
+ * shape-coded glyph from CSS.
+ */
+function PaceChip({ pace, remaining, now }: { pace: KnownPace; remaining: number; now: number }) {
+  const { t, i18n } = useTranslation();
+  const reading = buildPaceReading(t, i18n.resolvedLanguage, pace, remaining, now);
+  return (
+    <span className={styles.lanePace} data-pace={reading.tone} title={reading.detail}>
+      {reading.label}
+    </span>
   );
 }
 
@@ -349,6 +400,7 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
     () => projectResetCredits(lane, span.startMs, span.endMs, now),
     [lane, span, now]
   );
+  const pace = useMemo(() => lanePace(lane, now), [lane, now]);
 
   const colorSet = TYPE_COLORS[lane.provider] || TYPE_COLORS.unknown;
   const color: ThemeColors =
@@ -378,6 +430,18 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
           <span className={styles.laneGroupName} title={lane.groupName}>
             {lane.groupName}
           </span>
+        )}
+        {/* The anchored window's reading, in words: what is left, and at what pace. */}
+        {pace && lane.remaining !== null && (
+          <div className={styles.laneReading}>
+            <span className={styles.laneRemaining}>
+              {t('quota_management.windows_left', {
+                percent: displayPercent(lane.remaining),
+                defaultValue: '{{percent}}% left',
+              })}
+            </span>
+            <PaceChip pace={pace} remaining={lane.remaining} now={now} />
+          </div>
         )}
         <div className={styles.laneLimits}>
           {lane.limits.map((limit) => (
@@ -425,11 +489,24 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
                 key={window.startMs}
                 className={`${styles.window} ${styles[`window${capitalize(window.state)}`]}`}
                 style={{ left: `${window.leftPercent}%`, width: `${window.widthPercent}%` }}
-                title={`${lane.displayName}\n${formatDay(window.startMs)} ${formatTime(
-                  window.startMs
-                )} → ${formatDay(window.endMs)} ${formatTime(window.endMs)}${
-                  window.remaining !== null ? `\n${formatPercent(window.remaining)} remaining` : ''
-                }`}
+                title={[
+                  lane.displayName,
+                  `${formatDay(window.startMs)} ${formatTime(window.startMs)} → ${formatDay(
+                    window.endMs
+                  )} ${formatTime(window.endMs)}`,
+                  window.remaining !== null
+                    ? t('quota_management.windows_remaining', {
+                        percent: displayPercent(window.remaining),
+                        defaultValue: '{{percent}}% remaining',
+                      })
+                    : null,
+                  window.pace && window.remaining !== null
+                    ? buildPaceReading(t, i18n.resolvedLanguage, window.pace, window.remaining, now)
+                        .detail
+                    : null,
+                ]
+                  .filter((line): line is string => line !== null)
+                  .join('\n')}
               >
                 {/* Only the API-reported current window has meaningful usage;
                     projected windows intentionally have no fill. */}
@@ -439,12 +516,18 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
                     style={{ width: `${window.usedFillPercent}%` }}
                   />
                 )}
-                {showLabel && (
-                  <span className={styles.windowLabel}>
-                    {window.remaining !== null ? `${formatPercent(window.remaining)} · ` : ''}
-                    {endText}
-                  </span>
+                {window.paceBand && (
+                  <span
+                    className={styles.paceBand}
+                    data-kind={window.paceBand.kind}
+                    style={{
+                      left: `${window.paceBand.leftPercent}%`,
+                      width: `${window.paceBand.widthPercent}%`,
+                    }}
+                  />
                 )}
+                {/* The lane head already states what is left; the bar names its reset. */}
+                {showLabel && <span className={styles.windowLabel}>{endText}</span>}
               </div>
             );
           })

@@ -35,7 +35,7 @@ import type { AuthFileCooldownSnapshot, AuthFileItem } from '@/types/authFile';
 import { isDisabledAuthFile } from '@/utils/quota/validators';
 import { MINUTE_MS } from '@/utils/time/durations';
 import type { CredentialBlock, LedgerPause, LedgerSnapshot, LedgerWindow } from './ledgerModel';
-import { computeWindowPace } from './paceModel';
+import { computeWindowPace, isRunningShort } from './paceModel';
 
 export type LaneStatus = 'open' | 'tight' | 'partial' | 'closed' | 'unavailable' | 'unknown';
 
@@ -200,7 +200,7 @@ function decideLane(
   for (const gate of gates) {
     if (gate !== own && (gate.periodHours ?? 0) < TAKEOVER_MIN_PERIOD_HOURS) continue;
     const pace = computeWindowPace(gate, nowMs);
-    if (pace.status !== 'over' || pace.early || pace.exhaustedAtMs === null) continue;
+    if (!isRunningShort(pace) || pace.exhaustedAtMs === null) continue;
     if (first === null || pace.exhaustedAtMs < first.atMs) {
       first = { gate, atMs: pace.exhaustedAtMs };
     }
