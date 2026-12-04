@@ -16,7 +16,7 @@ import { QuotaErrorMessage } from '@/features/quota/components/QuotaErrorMessage
 import { ProviderArtwork } from '@/components/common/ProviderArtwork';
 import { IconChevronDown, IconRefreshCw } from '@/components/ui/icons';
 import type { ClaudeQuotaState, CodexQuotaState, ResolvedTheme } from '@/types';
-import { getQuotaDisplayName } from '@/utils/quota/identity';
+import { getQuotaAccountLabel, getQuotaDisplayName } from '@/utils/quota/identity';
 import { maskEmailsInText } from '../maskEmail';
 import {
   getAuthFileIcon,
@@ -106,6 +106,9 @@ export function QuotaCard(props: QuotaCardProps) {
   const file = entry.file;
   const rawName = getQuotaDisplayName(file);
   const displayName = maskEmails ? maskEmailsInText(rawName, file.email) : rawName;
+  // An organization label replaces the filename, which stays reachable in the tooltip.
+  const namedByAccount = getQuotaAccountLabel(file) !== null;
+  const fileNameHint = maskEmails ? maskEmailsInText(file.name, file.email) : file.name;
 
   // Capture the entrance delay only at mount, without a render-time ref read.
   const [mountEntranceDelayMs] = useState<number | null>(entranceDelayMs ?? null);
@@ -138,7 +141,10 @@ export function QuotaCard(props: QuotaCardProps) {
           <span className={styles.iconFallback}>{typeLabel.slice(0, 1).toUpperCase()}</span>
         </ProviderArtwork>
       </span>
-      <span className={styles.fileName} title={displayName}>
+      <span
+        className={`${styles.fileName} ${namedByAccount ? styles.accountName : ''}`}
+        title={namedByAccount ? `${displayName}\n${fileNameHint}` : displayName}
+      >
         {displayName}
       </span>
       <QuotaHealthChip

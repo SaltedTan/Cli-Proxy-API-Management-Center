@@ -46,9 +46,54 @@ describe('deriveAuthFileIdentity', () => {
     ).toEqual({
       primary: 'user@example.com',
       kind: 'email',
+      organization: null,
       secondary: 'codex-abc12345-user@example.com-team',
       fullName: 'codex-abc12345-user@example.com-team.json',
     });
+  });
+
+  test('names the organization instead of the file when one email joins two organizations', () => {
+    const first = deriveAuthFileIdentity(
+      authFile({
+        name: 'claude-1a2b3c4d-user@example.com.json',
+        type: 'claude',
+        email: 'user@example.com',
+        organizationName: '  Research Lab  ',
+      })
+    );
+    const second = deriveAuthFileIdentity(
+      authFile({
+        name: 'claude-9f8e7d6c-user@example.com.json',
+        type: 'claude',
+        email: 'user@example.com',
+        organizationName: 'Platform Team',
+      })
+    );
+
+    expect(first.primary).toBe(second.primary);
+    expect(first.secondary).toBe('Research Lab');
+    expect(second.secondary).toBe('Platform Team');
+    // The file name stays available for the secondary row's tooltip.
+    expect(first.fullName).toBe('claude-1a2b3c4d-user@example.com.json');
+  });
+
+  test('shows the organization even when the file name is already the primary row', () => {
+    const identity = deriveAuthFileIdentity(
+      authFile({ name: 'claude-team.json', type: 'claude', organizationName: 'Research Lab' })
+    );
+    expect(identity.kind).toBe('fileName');
+    expect(identity.primary).toBe('claude-team');
+    expect(identity.secondary).toBe('Research Lab');
+  });
+
+  test('treats a blank or non-string organization name as absent', () => {
+    for (const organizationName of ['   ', 42 as unknown as string]) {
+      const identity = deriveAuthFileIdentity(
+        authFile({ name: 'claude-a.json', email: 'user@example.com', organizationName })
+      );
+      expect(identity.organization).toBeNull();
+      expect(identity.secondary).toBe('claude-a');
+    }
   });
 
   test('treats a whitespace-only email as absent', () => {
@@ -73,6 +118,7 @@ describe('deriveAuthFileIdentity', () => {
     ).toEqual({
       primary: 'kimi-1712345678901',
       kind: 'fileName',
+      organization: null,
       secondary: null,
       fullName: 'kimi-1712345678901.json',
     });
@@ -86,6 +132,7 @@ describe('deriveAuthFileIdentity', () => {
     ).toEqual({
       primary: 'my-proj',
       kind: 'projectId',
+      organization: null,
       secondary: 'vertex-my-proj',
       fullName: 'vertex-my-proj.json',
     });
@@ -173,12 +220,14 @@ describe('deriveAuthFileIdentity', () => {
     expect(deriveAuthFileIdentity(authFile({ name: '', email: 'user@x.com' }))).toEqual({
       primary: 'user@x.com',
       kind: 'email',
+      organization: null,
       secondary: null,
       fullName: '',
     });
     expect(deriveAuthFileIdentity(authFile({ name: '' }))).toEqual({
       primary: '',
       kind: 'fileName',
+      organization: null,
       secondary: null,
       fullName: '',
     });

@@ -91,6 +91,13 @@ describe('matchesAuthFileSearch', () => {
     expect(search(authFile({ name: 'vertex-x.json', projectId: 'my-proj' }), 'my-proj')).toBe(true);
   });
 
+  test('matches the organization name shown on the card', () => {
+    const team = authFile({ name: 'claude-1a2b3c4d.json', organizationName: 'Research Lab' });
+    expect(search(team, 'research')).toBe(true);
+    expect(search(team, 'res*lab')).toBe(true);
+    expect(search(team, 'platform')).toBe(false);
+  });
+
   test('searches the email on the wildcard path too', () => {
     expect(
       search(authFile({ name: 'kimi-1712345678901.json', email: 'user@example.com' }), 'user@*com')
@@ -172,6 +179,17 @@ describe('sortAuthFiles', () => {
     expect(sortAuthFiles(files, 'az').map((file) => file.name)).toEqual([
       'codex-abc-user@x.com-plus.json',
       'codex-abc-user@x.com-team.json',
+    ]);
+  });
+
+  test("'az' orders one email's credentials by organization before file name", () => {
+    const files = [
+      authFile({ name: 'claude-1a.json', email: 'user@x.com', organizationName: 'Zeta Team' }),
+      authFile({ name: 'claude-9f.json', email: 'user@x.com', organizationName: 'Alpha Lab' }),
+    ];
+    expect(sortAuthFiles(files, 'az').map((file) => file.name)).toEqual([
+      'claude-9f.json',
+      'claude-1a.json',
     ]);
   });
 

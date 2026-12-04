@@ -3,6 +3,7 @@ import { normalizeAuthFilesResponse } from '@/services/api/authFiles';
 import { useQuotaStore } from '@/stores/useQuotaStore';
 import type { AuthFileItem, DevinQuotaState } from '@/types';
 import {
+  getQuotaAccountLabel,
   getQuotaCacheFileName,
   getQuotaCacheKey,
   getQuotaDisplayName,
@@ -49,6 +50,39 @@ describe('Devin quota identity', () => {
     );
     expect(getQuotaDisplayName({ ...devinFile('42'), account: 'secret' })).toBe('shared.json · 42');
     expect(getQuotaDisplayName({ ...devinFile(null), account: 'secret' })).toBe('shared.json');
+  });
+
+  test('labels a credential by its organization so one email in two organizations is distinct', () => {
+    const claude = (name: string, organizationName?: string): AuthFileItem => ({
+      name,
+      provider: 'claude',
+      email: 'user@example.com',
+      account: 'secret',
+      ...(organizationName ? { organizationName } : {}),
+    });
+
+    expect(
+      getQuotaDisplayName(claude('claude-1a2b3c4d-user@example.com.json', 'Research Lab'))
+    ).toBe('Research Lab · user@example.com');
+    expect(
+      getQuotaDisplayName(claude('claude-9f8e7d6c-user@example.com.json', 'Platform Team'))
+    ).toBe('Platform Team · user@example.com');
+    // A personal account's default organization name already carries the email.
+    expect(
+      getQuotaDisplayName(
+        claude('claude-5e6f7a8b-user@example.com.json', "User@Example.com's Organization")
+      )
+    ).toBe("User@Example.com's Organization");
+    // Without an organization the filename label and the cache key are unchanged.
+    expect(getQuotaAccountLabel(claude('claude-user@example.com.json'))).toBeNull();
+    expect(getQuotaDisplayName(claude('claude-user@example.com.json'))).toBe(
+      'claude-user@example.com.json'
+    );
+    expect(getQuotaCacheKey(claude('claude-a.json', 'Research Lab'))).toBe('claude-a.json');
+    // Devin keeps its filename-led label: one file can hold several identities.
+    expect(
+      getQuotaDisplayName({ ...devinFile('42'), email: 'a@b.test', organizationName: 'Org' })
+    ).toBe('shared.json · a@b.test');
   });
 
   test('does not merge same-name Devin identities or leak quota and email between them', () => {

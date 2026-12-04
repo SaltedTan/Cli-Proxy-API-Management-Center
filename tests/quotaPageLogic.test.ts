@@ -128,6 +128,16 @@ describe('filterEntriesBySearch', () => {
     expect(filterEntriesBySearch(entries, 'secret-api-key')).toEqual([]);
   });
 
+  test('matches the organization name shown on the card', () => {
+    const named = classifyQuotaFiles([
+      file('claude-1a2b3c4d.json', 'claude', { organizationName: 'Research Lab' }),
+      file('claude-9f8e7d6c.json', 'claude', { organizationName: 'Platform Team' }),
+    ]);
+    expect(filterEntriesBySearch(named, 'research').map(({ file }) => file.name)).toEqual([
+      'claude-1a2b3c4d.json',
+    ]);
+  });
+
   test('combines with provider tabs without changing the original entries', () => {
     const before = [...entries];
     const matches = filterEntriesBySearch(filterEntriesByTab(entries, 'codex'), 'alice');

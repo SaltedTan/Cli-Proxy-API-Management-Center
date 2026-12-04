@@ -125,6 +125,16 @@
   @include text-ellipsis-multiline(2);
 }
 
+/* 副行是组织名时用正文字体：它是给人读的名字，不是文件名。 */
+.organization {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  @include text-ellipsis-multiline(2);
+}
+
 .note {
   margin: 0;
   font-size: 12px;

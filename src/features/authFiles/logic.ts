@@ -61,6 +61,7 @@ export const matchesAuthFileSearch = (
     file.provider,
     file.email,
     file.projectId,
+    file.organizationName,
     getAuthFileStatusMessage(file),
   ].some((value) => {
     const content = (value || '').toString();
@@ -80,11 +81,14 @@ export const sortAuthFiles = (files: AuthFileItem[], mode: AuthFilesSortMode): A
       return a.name.localeCompare(b.name);
     });
   } else if (mode === 'az') {
-    // 按卡片主行排（有账号时即 email），所见即所排；同值用文件名决胜。
+    // 按卡片主行排（有账号时即 email），所见即所排；同值先按组织名、再按文件名决胜。
     // 装饰一次，避免在比较器里重复派生。
-    const keys = new Map(copy.map((file) => [file, deriveAuthFileIdentity(file).primary]));
+    const keys = new Map(copy.map((file) => [file, deriveAuthFileIdentity(file)]));
     copy.sort(
-      (a, b) => (keys.get(a) ?? '').localeCompare(keys.get(b) ?? '') || a.name.localeCompare(b.name)
+      (a, b) =>
+        (keys.get(a)?.primary ?? '').localeCompare(keys.get(b)?.primary ?? '') ||
+        (keys.get(a)?.organization ?? '').localeCompare(keys.get(b)?.organization ?? '') ||
+        a.name.localeCompare(b.name)
     );
   } else if (mode === 'priority') {
     copy.sort((a, b) => {

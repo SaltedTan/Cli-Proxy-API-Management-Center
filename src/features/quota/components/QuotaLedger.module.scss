@@ -150,6 +150,13 @@
   @include text-ellipsis;
 }
 
+/* An organization label is a name for people, so it drops the filename's mono face.
+   Declared after .name: both are single-class selectors, so source order decides. */
+.accountName {
+  font-family: inherit;
+  letter-spacing: -0.005em;
+}
+
 .identityMeta {
   display: flex;
   flex-wrap: wrap;

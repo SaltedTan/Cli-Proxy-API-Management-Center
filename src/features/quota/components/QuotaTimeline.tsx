@@ -22,7 +22,11 @@ import { useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatRelativeInstant, TYPE_COLORS } from '@/utils/quota';
-import { getQuotaCacheKey, getQuotaDisplayName } from '@/utils/quota/identity';
+import {
+  getQuotaAccountLabel,
+  getQuotaCacheKey,
+  getQuotaDisplayName,
+} from '@/utils/quota/identity';
 import { useNow } from '@/hooks/useNow';
 import { InfoTip } from '@/components/ui/Tooltip';
 import type { ResolvedTheme, ThemeColors } from '@/types';
@@ -115,10 +119,12 @@ export function QuotaTimeline({
     () =>
       entries.map((entry) => ({
         name: getQuotaCacheKey(entry.file),
-        // Devin's label carries its identity; it still passes through the
-        // caller so email masking covers every lane.
+        // Devin's label and an organization label carry the identity; they still
+        // pass through the caller so email masking covers every lane.
         displayName: displayNameFor(
-          entry.type === 'devin' ? getQuotaDisplayName(entry.file) : entry.file.name
+          entry.type === 'devin' || getQuotaAccountLabel(entry.file) !== null
+            ? getQuotaDisplayName(entry.file)
+            : entry.file.name
         ),
         provider: entry.type,
         quota: quotaFor(entry),

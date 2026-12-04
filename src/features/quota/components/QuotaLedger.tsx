@@ -37,7 +37,11 @@ import {
   formatRelativeInstant,
   resolveQuotaErrorMessage,
 } from '@/utils/quota';
-import { getQuotaCacheKey, getQuotaDisplayName } from '@/utils/quota/identity';
+import {
+  getQuotaAccountLabel,
+  getQuotaCacheKey,
+  getQuotaDisplayName,
+} from '@/utils/quota/identity';
 import { HOUR_MS } from '@/utils/time/durations';
 import {
   getAuthFileIcon,
@@ -254,6 +258,9 @@ function LedgerRow({
   const resetting = resettingName === getQuotaCacheKey(file);
   const rawName = getQuotaDisplayName(file);
   const displayName = maskEmails ? maskEmailsInText(rawName, file.email) : rawName;
+  // An organization label replaces the filename, which stays reachable in the tooltip.
+  const namedByAccount = getQuotaAccountLabel(file) !== null;
+  const fileNameHint = maskEmails ? maskEmailsInText(file.name, file.email) : file.name;
   const lanes = useMemo(
     () => (laneColumns && snapshot ? buildQuotaLanes(snapshot, now) : null),
     [laneColumns, snapshot, now]
@@ -285,7 +292,10 @@ function LedgerRow({
       data-blocked={block ? '' : undefined}
     >
       <div className={styles.identity}>
-        <span className={styles.name} title={displayName}>
+        <span
+          className={namedByAccount ? `${styles.name} ${styles.accountName}` : styles.name}
+          title={namedByAccount ? `${displayName}\n${fileNameHint}` : displayName}
+        >
           {displayName}
         </span>
         <div className={styles.identityMeta}>

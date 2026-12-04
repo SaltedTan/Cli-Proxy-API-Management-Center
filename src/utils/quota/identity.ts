@@ -14,9 +14,30 @@ export function getQuotaCacheKey(file: AuthFileItem): string {
   return `${file.name}${QUOTA_IDENTITY_SEPARATOR}${authIndex ?? ''}`;
 }
 
+const readLabelText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * "Organization · email" for credentials whose backend entry names an organization,
+ * otherwise null. One email can join several organizations, each with its own quota,
+ * and their filenames differ only by a hash. The organization leads so that it
+ * survives truncation; the email is dropped when the name already contains it, as
+ * in the default "<email>'s Organization" of a personal account.
+ */
+export function getQuotaAccountLabel(file: AuthFileItem): string | null {
+  if (isDevinFile(file) || isPluginQuotaFile(file)) return null;
+  const organization = readLabelText(file.organizationName);
+  if (!organization) return null;
+  const email = readLabelText(file.email);
+  return email && !organization.toLowerCase().includes(email.toLowerCase())
+    ? `${organization} · ${email}`
+    : organization;
+}
+
 /** Disambiguate same-name cards without ever falling back to account (a secret). */
 export function getQuotaDisplayName(file: AuthFileItem): string {
-  if (!isDevinFile(file) && !isPluginQuotaFile(file)) return file.name;
+  if (!isDevinFile(file) && !isPluginQuotaFile(file)) {
+    return getQuotaAccountLabel(file) ?? file.name;
+  }
   const identity = file.email?.trim() || normalizeRecentRequestAuthIndex(file.authIndex);
   return identity ? `${file.name} · ${identity}` : file.name;
 }

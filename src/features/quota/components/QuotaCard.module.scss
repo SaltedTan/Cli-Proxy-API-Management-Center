@@ -85,6 +85,14 @@
   @include text-ellipsis;
 }
 
+/* An organization label is a name for people, so it drops the filename's mono face.
+   Declared after .fileName: both are single-class selectors, so source order decides. */
+.accountName {
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: -0.005em;
+}
+
 /* ---------- 头部右侧：健康 chip + 图标动作 ----------
  * 每张卡同一位置同一顺序（chip → 刷新 → 展开），整列卡片沿右缘即可扫读状态。
  * chip 本身是共享组件（QuotaHealthChip），账本行用的是同一个。 */

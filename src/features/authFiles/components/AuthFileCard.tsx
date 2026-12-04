@@ -172,7 +172,10 @@ export function AuthFileCard(props: AuthFileCardProps) {
       </header>
 
       {identity.secondary && (
-        <p className={styles.fileName} title={identity.fullName}>
+        <p
+          className={identity.organization ? styles.organization : styles.fileName}
+          title={identity.fullName}
+        >
           {identity.secondary}
         </p>
       )}
