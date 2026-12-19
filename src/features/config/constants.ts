@@ -65,8 +65,15 @@ export const COMMON_FIELD_IDS = [
  */
 export const SECTION_VALIDATION_FIELDS: Record<VisualSectionId, readonly VisualConfigFieldPath[]> =
   {
-    connectivity: ['port', 'serverId', 'trustedProxies', 'discoveryServiceType'],
+    connectivity: [
+      'port',
+      'serverId',
+      'trustedProxies',
+      'discoveryServiceType',
+      'maxRequestBodyBytes',
+    ],
     network: [
+      'tlsHandshakeTimeoutSeconds',
       'requestRetry',
       'maxRetryCredentials',
       'maxRetryInterval',
@@ -82,6 +89,9 @@ export const SECTION_VALIDATION_FIELDS: Record<VisualSectionId, readonly VisualC
       'streaming.nonstreamKeepaliveInterval',
     ],
     advanced: [
+      'modelCatalog',
+      'codexModelCatalog',
+      'devinModelCatalog',
       'claudeHeaderTimezone',
       'codexStreamBootstrapTimeout',
       'antigravityConnectionPoolIdleTimeout',
@@ -102,6 +112,17 @@ export const SECTION_VALIDATION_FIELDS: Record<VisualSectionId, readonly VisualC
  * 增删字段时漏改任何一边（索引 / 本表 / 分区 JSX）都会红。
  */
 export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
+  routingSessionAffinityRebindOn: ['routingSessionAffinityRebindOn'],
+  routingSessionAffinityRebindOnModels: ['routingSessionAffinityRebindOnModels'],
+  maxRequestBodyBytes: ['maxRequestBodyBytes'],
+  tlsHandshakeTimeoutSeconds: ['tlsHandshakeTimeoutSeconds'],
+  sendKeepaliveBeforeFt: ['sendKeepaliveBeforeFt'],
+  modelCatalog: ['modelCatalog'],
+  codexModelCatalog: ['codexModelCatalog'],
+  googleUltraClientId: ['googleUltraClientId'],
+  googleUltraClientSecret: ['googleUltraClientSecret'],
+  googleUltraClientVersion: ['googleUltraClientVersion'],
+  devinModelCatalog: ['devinModelCatalog'],
   routingSessionAffinitySubagents: ['routingSessionAffinitySubagents'],
   saveCooldownStatus: ['saveCooldownStatus'],
   transientErrorCooldownSeconds: ['transientErrorCooldownSeconds'],
@@ -141,7 +162,6 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
   discoveryInterfacesInclude: ['discoveryInterfacesInclude'],
   discoveryInterfacesExclude: ['discoveryInterfacesExclude'],
   discoveryAuthRequired: ['discoveryAuthRequired'],
-  discoveryAdvertiseManagement: ['discoveryAdvertiseManagement'],
   host: ['host'],
   port: ['port'],
   authDir: ['authDir'],

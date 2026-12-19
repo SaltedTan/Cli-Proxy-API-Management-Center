@@ -26,6 +26,9 @@ import { CodexQuotaBody } from './codex/CodexQuotaBody';
 import { buildCodexLedger } from './codex/ledger';
 import { COPILOT_CONFIG } from './copilot/data';
 import { CopilotQuotaBody } from './copilot/CopilotQuotaBody';
+import { GOOGLE_ULTRA_CONFIG } from './googleUltra/data';
+import { GoogleUltraQuotaBody } from './googleUltra/GoogleUltraQuotaBody';
+import { buildGoogleUltraLedger } from './googleUltra/ledger';
 import { META_CONFIG } from './meta/data';
 import { MetaQuotaBody } from './meta/MetaQuotaBody';
 import { buildMetaLedger } from './meta/ledger';
@@ -114,7 +117,7 @@ export interface QuotaAdapter {
   filterFn: (file: AuthFileItem) => boolean;
   fetchQuota: (file: AuthFileItem, t: TFunction) => Promise<unknown>;
   enrichQuota?: (file: AuthFileItem, data: unknown, t: TFunction) => Promise<unknown>;
-  resetQuota?: (file: AuthFileItem, t: TFunction) => Promise<unknown>;
+  resetQuota?: (file: AuthFileItem, t: TFunction, creditId: string) => Promise<QuotaCardState>;
   canResetQuota?: (quota: QuotaCardState) => boolean;
   storeSelector: (state: QuotaStore) => Record<string, QuotaCardState>;
   storeSetter: keyof QuotaStore;
@@ -152,6 +155,11 @@ export const QUOTA_ADAPTERS: Record<QuotaProviderType, QuotaAdapter> = {
     ...COPILOT_CONFIG,
     Body: CopilotQuotaBody,
     ledger: buildCopilotLedger,
+  } as unknown as QuotaAdapter,
+  'google-ultra': {
+    ...GOOGLE_ULTRA_CONFIG,
+    Body: GoogleUltraQuotaBody,
+    ledger: buildGoogleUltraLedger,
   } as unknown as QuotaAdapter,
   meta: { ...META_CONFIG, Body: MetaQuotaBody, ledger: buildMetaLedger } as unknown as QuotaAdapter,
   plugin: {

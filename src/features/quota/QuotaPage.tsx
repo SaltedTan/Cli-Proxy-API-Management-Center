@@ -186,6 +186,7 @@ export function QuotaPage() {
   const devinQuota = useQuotaStore((state) => state.devinQuota);
   const kimiQuota = useQuotaStore((state) => state.kimiQuota);
   const copilotQuota = useQuotaStore((state) => state.copilotQuota);
+  const googleUltraQuota = useQuotaStore((state) => state.googleUltraQuota);
   const metaQuota = useQuotaStore((state) => state.metaQuota);
   const pluginQuota = useQuotaStore((state) => state.pluginQuota);
   const xaiQuota = useQuotaStore((state) => state.xaiQuota);
@@ -199,6 +200,7 @@ export function QuotaPage() {
         devin: devinQuota,
         kimi: kimiQuota,
         copilot: copilotQuota,
+        'google-ultra': googleUltraQuota,
         meta: metaQuota,
         plugin: pluginQuota,
         xai: xaiQuota,
@@ -210,6 +212,7 @@ export function QuotaPage() {
       devinQuota,
       kimiQuota,
       copilotQuota,
+      googleUltraQuota,
       metaQuota,
       pluginQuota,
       xaiQuota,
@@ -226,7 +229,7 @@ export function QuotaPage() {
 
   // 分钟时钟常开：汇总条、账本倒计时与 KPI 的「超速」计数都随时间推移而变。
   // 但默认序、无状态过滤时，下面的 sortNow / healthFilterSource 都不随它变化，
-  // pageItems 身份保持稳定，不会每分钟空转「刷新全部」的 loading 下降沿 effect。
+  // pageItems 身份保持稳定，不会每分钟空转「刷新本页额度」的 loading 下降沿 effect。
   const now = useNow();
   const sortNow = sortMode === 'default' ? 0 : now;
 
@@ -460,8 +463,8 @@ export function QuotaPage() {
   const pendingRefreshRef = useRef<number | null>(null);
   const prevLoadingRef = useRef(loading);
 
-  // 刷新全部：先重取文件列表，待其落定（loading 下降沿）再批量拉当前页额度
-  const handleRefreshAll = useCallback(() => {
+  // 刷新本页额度：先重取文件列表，待其落定（loading 下降沿）再批量拉当前页额度
+  const handleRefreshPage = useCallback(() => {
     if (disableControls) return;
     pendingRefreshRef.current = sessionGeneration;
     void loadFiles();
@@ -584,7 +587,7 @@ export function QuotaPage() {
         loadedCount={loadedCount}
         refreshing={loading || batchLoading}
         disableControls={disableControls}
-        onRefreshAll={handleRefreshAll}
+        onRefreshPage={handleRefreshPage}
         showEmails={showEmails}
         onToggleEmails={handleToggleEmails}
       />

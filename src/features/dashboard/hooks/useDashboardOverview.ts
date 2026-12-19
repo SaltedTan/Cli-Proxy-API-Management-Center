@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { authFilesApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
-import { useApiKeysForModels } from '@/hooks/useApiKeysForModels';
+import { useApiKeyForModels } from '@/hooks/useApiKeysForModels';
 import { useProviderRecentRequests } from '@/components/providers/hooks/useProviderRecentRequests';
 import { ROUTING_POLL_INTERVAL_MS, useRoutingObservability } from './useRoutingObservability';
 import { usePolledSnapshot } from './usePolledSnapshot';
@@ -10,11 +10,8 @@ import { clientUsageApi } from '@/services/api/clientUsage';
 import { clientUsageLimitsApi } from '@/services/api/clientUsageLimits';
 import { readApiKeyNames } from '@/features/config/apiKeyNames';
 import { buildLocalKeyNames } from '../clientUsage';
-import {
-  mergeRecentRequestBucketGroups,
-  normalizeRecentRequestUsageEntry,
-  type RecentRequestBucket,
-} from '@/utils/recentRequests';
+import { normalizeRecentRequestUsageEntry } from '@/utils/recentRequests';
+import { mergeTrafficSamples, type TrafficSample } from '../trafficBuckets';
 import type { Config } from '@/types';
 import type { AuthFileItem } from '@/types/authFile';
 import {
@@ -49,8 +46,8 @@ const providerIdOfAuthFile = (file: AuthFileItem): string => {
   return candidate && candidate !== 'empty' ? candidate : 'unknown';
 };
 
-const buildTrafficWindow = (bucketGroups: RecentRequestBucket[][]): TrafficWindow => {
-  const buckets = mergeRecentRequestBucketGroups(bucketGroups);
+const buildTrafficWindow = (bucketGroups: TrafficSample[]): TrafficWindow => {
+  const buckets = mergeTrafficSamples(bucketGroups);
   if (buckets.length === 0) {
     return EMPTY_TRAFFIC;
   }
@@ -88,7 +85,7 @@ interface ProviderAccumulator {
   credentials: number;
   success: number;
   failure: number;
-  bucketGroups: RecentRequestBucket[][];
+  bucketGroups: TrafficSample[];
 }
 
 const createAccumulator = (): ProviderAccumulator => ({
@@ -101,7 +98,16 @@ const createAccumulator = (): ProviderAccumulator => ({
 /** Credential health and cooldowns feed the routing pool card, so they poll alike. */
 export const AUTH_FILES_POLL_INTERVAL_MS = ROUTING_POLL_INTERVAL_MS;
 
-const readAuthFiles = async (): Promise<AuthFileItem[]> => (await authFilesApi.list()).files;
+/** A credential listing and when it arrived; traffic buckets are aligned by sample time. */
+interface AuthFilesSample {
+  files: AuthFileItem[];
+  sampledAt: number;
+}
+
+const readAuthFiles = async (): Promise<AuthFilesSample> => {
+  const { files } = await authFilesApi.list();
+  return { files, sampledAt: Date.now() };
+};
 
 export const getProviderKeyCounts = (config: Config) => ({
   gemini: config.geminiApiKeys?.length ?? 0,
@@ -111,7 +117,9 @@ export const getProviderKeyCounts = (config: Config) => ({
   xai: config.xaiApiKeys?.length ?? 0,
   claude: config.claudeApiKeys?.length ?? 0,
   vertex: config.vertexApiKeys?.length ?? 0,
-  openai: config.openaiCompatibility?.length ?? 0,
+  openai:
+    config.openaiCompatibility?.reduce((sum, provider) => sum + provider.apiKeyEntries.length, 0) ??
+    0,
 });
 
 /**
@@ -133,9 +141,13 @@ export function useDashboardOverview() {
   const fetchModelsFromStore = useModelsStore((state) => state.fetchModels);
 
   const connected = connectionStatus === 'connected';
-  const resolveApiKeysForModels = useApiKeysForModels();
+  const resolveApiKey = useApiKeyForModels();
 
-  const { usageByProvider, refreshRecentRequests } = useProviderRecentRequests({
+  const {
+    usageByProvider,
+    sampledAt: usageSampledAt,
+    refreshRecentRequests,
+  } = useProviderRecentRequests({
     enabled: connected,
   });
 
@@ -150,17 +162,17 @@ export function useDashboardOverview() {
     read: readAuthFiles,
   });
   // As before, a failed load shows no credential data rather than cooldowns that may be over.
-  const authFiles = authFilesState.stale ? null : authFilesState.data;
+  const authSample = authFilesState.stale ? null : authFilesState.data;
+  const authFiles = authSample?.files ?? null;
 
   const loadModels = useCallback(async () => {
     if (!connected || !apiBase) return;
     try {
-      const apiKeys = await resolveApiKeysForModels();
-      await fetchModelsFromStore(apiBase, apiKeys[0]);
+      await fetchModelsFromStore(apiBase, resolveApiKey);
     } catch {
       // 模型列表失败不应影响仪表盘其余部分
     }
-  }, [connected, apiBase, resolveApiKeysForModels, fetchModelsFromStore]);
+  }, [connected, apiBase, resolveApiKey, fetchModelsFromStore]);
 
   useEffect(() => {
     if (!connected) return;
@@ -247,7 +259,7 @@ export function useDashboardOverview() {
 
   const { traffic, providers } = useMemo(() => {
     const accumulators = new Map<string, ProviderAccumulator>();
-    const allBucketGroups: RecentRequestBucket[][] = [];
+    const allBucketGroups: TrafficSample[] = [];
     const apiKeysFromUsage = new Set<string>();
 
     const accumulatorFor = (providerId: string): ProviderAccumulator => {
@@ -269,13 +281,14 @@ export function useDashboardOverview() {
         accumulator.success += entry.success;
         accumulator.failure += entry.failed;
         if (entry.recentRequests.length > 0) {
-          accumulator.bucketGroups.push(entry.recentRequests);
-          allBucketGroups.push(entry.recentRequests);
+          const sample = { buckets: entry.recentRequests, sampledAt: usageSampledAt };
+          accumulator.bucketGroups.push(sample);
+          allBucketGroups.push(sample);
         }
       });
     });
 
-    (authFiles ?? []).forEach((file) => {
+    authSample?.files.forEach((file) => {
       const accountType = String(file.account_type ?? '')
         .trim()
         .toLowerCase();
@@ -291,8 +304,9 @@ export function useDashboardOverview() {
       accumulator.success += entry.success;
       accumulator.failure += entry.failed;
       if (entry.recentRequests.length > 0) {
-        accumulator.bucketGroups.push(entry.recentRequests);
-        allBucketGroups.push(entry.recentRequests);
+        const sample = { buckets: entry.recentRequests, sampledAt: authSample.sampledAt };
+        accumulator.bucketGroups.push(sample);
+        allBucketGroups.push(sample);
       }
     });
 
@@ -306,7 +320,7 @@ export function useDashboardOverview() {
           failure: accumulator.failure,
           total,
           successRate: total > 0 ? (accumulator.success / total) * 100 : null,
-          buckets: mergeRecentRequestBucketGroups(accumulator.bucketGroups),
+          buckets: mergeTrafficSamples(accumulator.bucketGroups),
         };
       })
       .sort(
@@ -317,7 +331,7 @@ export function useDashboardOverview() {
       traffic: buildTrafficWindow(allBucketGroups),
       providers: providerRows,
     };
-  }, [usageByProvider, authFiles]);
+  }, [usageByProvider, usageSampledAt, authSample]);
 
   const credentials = useMemo<CredentialHealth | null>(() => {
     if (!authFiles) return null;

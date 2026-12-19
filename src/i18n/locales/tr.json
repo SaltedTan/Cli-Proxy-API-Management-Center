@@ -1,4 +1,12 @@
 {
+  "recovery": {
+    "sign_in": "Yeniden oturum aç",
+    "sign_in_required": "Oturum açmak gerekiyor",
+    "expired_sign_in_required": "Süre doldu; yeniden oturum açın",
+    "wrongCallback": "Bu oturum açma denemesinin geri çağrı adresini yapıştırın.",
+    "sign_in_hint": "Aynı hesapla burada oturum açın. Başka bir makinede veya istemcide oturum açmak bu proxy’yi güncellemez.",
+    "signed_in": "Yeniden oturum açıldı"
+  },
   "common": {
     "login": "Giriş",
     "logout": "Çıkış",
@@ -112,7 +120,7 @@
     "plugins": "Eklentiler",
     "config_management": "Yapılandırma Paneli",
     "logs": "Günlük Görüntüleyici",
-    "system_info": "Yönetim Merkezi Bilgisi"
+    "system_info": "Sistem Bilgileri"
   },
   "nav_groups": {
     "operate": "İşlet",
@@ -492,6 +500,7 @@
     "filter_meta": "Muse (Meta)",
     "filter_devin": "Devin",
     "filter_antigravity": "Antigravity",
+    "filter_google-ultra": "Google(SIWG)",
     "filter_xai": "xAI",
     "filter_iflow": "iFlow",
     "filter_vertex": "Vertex",
@@ -512,6 +521,7 @@
     "status_disabled_success": "“{{name}}” Devre Dışı Bırakıldı",
     "batch_status_success": "{{count}} Dosya Başarıyla Güncellendi",
     "batch_status_partial": "{{success}} Güncellendi, {{failed}} Başarısız",
+    "batch_delete_result": "Silinen: {{success}}. Silinmeyen: {{failed}}.",
     "batch_delete_title": "Seçili Dosyaları Sil",
     "batch_delete_confirm": "{{count}} Dosyayı Silmek İstediğinden Emin Misin?",
     "batch_selected": "{{count}} Seçili",
@@ -587,11 +597,7 @@
     "refresh_failing": "Belirteç yenileme başarısız",
     "refresh_failing_unknown": "Sunucu bir neden bildirmedi",
     "refresh_failing_at": "Son hata {{time}}",
-    "refresh_failing_next": "Sonraki deneme {{time}}",
-    "delete_all_partial": "{{expected}} kimlik dosyasından {{deleted}} tanesi silindi. Sunucu kalanları silemedi; liste kalanları gösteriyor.",
-    "delete_all_unverified_one": "{{count}} dosya silindi, ancak kalanları doğrulamak için liste yeniden yüklenemedi.",
-    "delete_all_unverified_other": "{{count}} dosya silindi, ancak kalanları doğrulamak için liste yeniden yüklenemedi.",
-    "delete_all_unverified_unknown": "Dosyalar silindi, ancak kalanları doğrulamak için liste yeniden yüklenemedi."
+    "refresh_failing_next": "Sonraki deneme {{time}}"
   },
   "antigravity_subscription": {
     "plan_unknown": "Bilinmiyor",
@@ -629,6 +635,14 @@
     "duration_less_than_minute": "<1 dk",
     "refresh_button": "Kotayı Yenile",
     "fetch_all": "Tümünü Getir"
+  },
+  "google_ultra_quota": {
+    "monthly": "Paylaşılan aylık kota",
+    "empty_title": "Google(SIWG) OAuth Dosyası Yok",
+    "empty_desc": "Kotayı Görmek için Google(SIWG) OAuth ile Giriş Yap.",
+    "idle": "Kotayı Sorgula",
+    "loading": "Kota Yükleniyor...",
+    "load_failed": "Kota Yüklenemedi: {{message}}"
   },
   "plugin_quota": {
     "empty_title": "Eklenti Kimlik Dosyası Yok",
@@ -712,14 +726,17 @@
     "credit_unlimited": "Sınırsız",
     "reset_credits_label": "Elle Sıfırlamalar",
     "reset_credits_expiry_label": "Elle Sıfırlama Bitişi ({{timezone}})",
+    "reset_credit_select": "Manuel sıfırlama seçin",
+    "reset_credit_hint": "Seçilen manuel sıfırlama, “{{name}}” için Codex kotasını sıfırlamak üzere kullanılır. Sona erme saatleri yereldir.",
+    "reset_credit_unavailable": "Bu manuel sıfırlama artık kullanılamıyor. Yeniden denemeden önce kotayı yenileyin.",
     "reset_credit_number": "Sıfırlama {{index}}",
     "reset_credits_expiry_failed": "Elle Sıfırlama Bitişi Yüklenemedi: {{message}}",
     "reset_credits_invalid_payload": "Geçersiz Elle Sıfırlama Bitiş Yanıtı",
     "reset_button": "Kotayı Sıfırla",
     "reset_confirm_title": "Codex Kotasını Sıfırla",
-    "reset_confirm_message": "“{{name}}” için Codex Kotasını Sıfırlamak üzere 1 Elle Sıfırlama Tüketilir. Devam Edilsin Mi?",
     "reset_confirm_button": "Kotayı Sıfırla",
     "reset_not_confirmed": "Kota Sıfırlaması Onaylanmadı. Yeniden Denemeden Önce Kotayı Yenile.",
+    "reset_refresh_failed": "Kota sıfırlandı ancak güncel bakiye okunamadı. Kotayı yenileyin; bir sıfırlama hakkı daha kullanmayın.",
     "reset_cooldown_failed": "Kota Sıfırlandı ama Ağ Geçidi Soğuması Temizlenemedi. Özgün Bağlantıda Kimlik Bilgisi Sayfasındaki Soğumayı Temizle Seçeneğini Kullan. Başka Bir Sıfırlama Kullanma.",
     "reset_success": "“{{name}}” için Codex Kotası Sıfırlandı",
     "reset_failed": "“{{name}}” için Codex Kotası Sıfırlanamadı: {{message}}",
@@ -757,8 +774,7 @@
     "credit_overage_error_unsupported": "Bu ayar şu anda buradan değiştirilemiyor. ChatGPT ayarlarından görüntüleyin veya değiştirin.",
     "credit_overage_error_rate_limited": "Çok Fazla İstek. Daha Sonra Yeniden Dene.",
     "credit_overage_error_failed": "Ayar güncellenemedi. Daha sonra tekrar deneyin.",
-    "credit_overage_error_unavailable": "Bu kimlik bilgisi şu anda ayarı değiştiremiyor. Bilgilerini yenileyip tekrar deneyin.",
-    "reset_success_refresh_failed": "\"{{name}}\" için Codex kotası sıfırlandı, ancak kota yenilenemedi: {{message}}"
+    "credit_overage_error_unavailable": "Bu kimlik bilgisi şu anda ayarı değiştiremiyor. Bilgilerini yenileyip tekrar deneyin."
   },
   "devin_quota": {
     "daily": "Günlük Sınır",
@@ -1044,6 +1060,16 @@
     "anthropic_oauth_status_error": "Kimlik Doğrulama Başarısız:",
     "anthropic_oauth_start_error": "Anthropic OAuth Başlatılamadı:",
     "anthropic_oauth_polling_error": "Kimlik Doğrulama Durumu Kontrol Edilemedi:",
+    "google_ultra_config_required": "Google(SIWG) ile oturum açmadan önce istemci kimliğini, sırrını ve sürümünü yapılandırın.",
+    "google_ultra_oauth_title": "Google(SIWG) OAuth",
+    "google_ultra_oauth_button": "Google(SIWG) Girişini Başlat",
+    "google_ultra_open_link": "Bağlantıyı Aç",
+    "google_ultra_copy_link": "Bağlantıyı Kopyala",
+    "google_ultra_oauth_status_waiting": "Kimlik Doğrulama Bekleniyor...",
+    "google_ultra_oauth_status_success": "Kimlik Doğrulama Başarılı!",
+    "google_ultra_oauth_status_error": "Kimlik Doğrulama Başarısız:",
+    "google_ultra_oauth_start_error": "Google(SIWG) OAuth Başlatılamadı:",
+    "google_ultra_oauth_polling_error": "Kimlik Doğrulama Durumu Kontrol Edilemedi:",
     "antigravity_oauth_title": "Antigravity OAuth",
     "antigravity_oauth_button": "Antigravity Girişini Başlat",
     "antigravity_oauth_hint": "Google Hesabıyla Giriş Yap.",
@@ -1161,6 +1187,8 @@
     "optional_step": "İsteğe Bağlı",
     "generating_link": "Giriş Bağlantısı Oluşturuluyor…",
     "waiting_background_hint": "Bu Pencereyi Kapatmak Girişi Durdurmaz",
+    "config_required_title": "Önce OAuth istemcisini yapılandırın",
+    "go_to_config": "Ayarlara Git",
     "restart_login": "Baştan Başla",
     "login_proxy_toggle": "Giriş Proxy'si",
     "login_proxy_status_invalid": "Geçersiz",
@@ -1362,10 +1390,6 @@
           "label": "Kimlik Doğrulama Gereksinimini Duyur",
           "hint": "Varsayılan Açık. Yalnızca Üst Veri Yayınlanır. Gerçek API Kimlik Doğrulamasını Değiştirmez."
         },
-        "discoveryAdvertiseManagement": {
-          "label": "Yönetim Hizmetini Duyur",
-          "hint": "Varsayılan Kapalı. Yalnızca Yönetim Hizmetinin Var Olduğunu Duyurur. Uzak Erişim İzinlerini Değiştirmez."
-        },
         "discoveryTitle": "Yerel Ağ Keşfi",
         "discoveryHint": "Çoklu Yayını Destekleyen Fiziksel Arayüzler ve Geri Döngü Olmayan Bir Dinleyici Gerekir. Docker Genellikle Host Ağı İster. Erişilebilirlik Garanti Değildir."
       },
@@ -1379,6 +1403,11 @@
         "oauthHint": "Bu Sağlayıcı Ayarları Yalnızca OAuth/Dosya Destekli Kimlik Bilgilerine Uygulanır. API Anahtarı Kimlik Bilgilerine Değil.",
         "claudeTitle": "Claude",
         "codexTitle": "Codex",
+        "googleUltraClientId": "İstemci kimliği",
+        "googleUltraClientSecret": "İstemci sırrı",
+        "googleUltraClientVersion": "İstemci sürümü",
+        "googleUltraClientVersionHint": "x-goog-api-client ve User-Agent istek başlıklarında gönderilen istemci sürümü.",
+        "googleUltraHint": "Üç değerin de girilmesi gerekir. Kaydedilene kadar bu sağlayıcı için oturum açma ve istekler devre dışı kalır.",
         "antigravityTitle": "Antigravity",
         "xaiTitle": "xAI",
         "liveRelayTitle": "Codex Live Ortam Aktarımı",
@@ -1491,6 +1520,37 @@
         "codexLiveMediaRelayICEServers": {
           "label": "ICE Sunucuları",
           "hint": "stun:, stuns:, turn: veya turns: URL'leri Kullanan İsteğe Bağlı STUN/TURN Sunucuları. TURN Kimlik Bilgileri JSON Yapılandırma API Değerinden Çıkarılır. Kimlik Bilgisini Parola Olarak Gir ve Gizlileri Ekran Görüntülerinden ve Günlüklerden Uzak Tut."
+        },
+        "routingSessionAffinityRebindOn": {
+          "label": "Hatada Oturumu Yeniden Bağla",
+          "hint": "Yalnızca Oturum Yakınlığı Açıkken Etkilidir. Her Hata (Varsayılan): Her Kimlik Bilgisi Hatası Oturumu Yedek Kimlik Bilgisine Taşır. Kota veya Kimlik Doğrulama Hataları: Geçici Hatalar Yalnızca O İsteği Devreder, Oturum Kendi Kimlik Bilgisinde Kalır; Kota, Kimlik Doğrulama ve Model Hataları Oturumu Taşır. Asla: Bağlı Oturum Başka Kimlik Bilgisine Geçmez, Bunun Yerine Hata Döndürülür.",
+          "any": "Her Hata",
+          "quota": "Kota veya Kimlik Doğrulama Hataları",
+          "never": "Asla"
+        },
+        "routingSessionAffinityRebindOnModels": {
+          "label": "Asla Yeniden Bağlanmayan Modeller",
+          "hint": "Listelenen Modeller Yeniden Bağlama Ayarından Bağımsız Olarak Her Zaman Asla Kuralını Kullanır. Eşleştirme Büyük/Küçük Harfi ve (high) Gibi Düşünme Eklerini Yok Sayar. Yalnızca Oturum Yakınlığı Açıkken Etkilidir."
+        },
+        "maxRequestBodyBytes": {
+          "label": "En Büyük İstek Gövdesi (Bayt)",
+          "hint": "Sunucunun Kabul Ettiği En Büyük Gelen İstek Gövdesi. 0, Negatif Sayı veya Boş Alan Sınırı Kapatır."
+        },
+        "tlsHandshakeTimeoutSeconds": {
+          "label": "Yukarı Akış TLS El Sıkışma Zaman Aşımı (Saniye)",
+          "hint": "Yalnızca Claude Code ve Codex/ChatGPT için Kullanılan Yerleşik Yukarı Akış TLS İstemcisinin TLS El Sıkışmasını Sınırlar. Bağlantı Kurma, Proxy CONNECT ve Kurulmuş Akışlar Etkilenmez. 0, Negatif Sayı veya Boş Alan Kapatır."
+        },
+        "sendKeepaliveBeforeFt": {
+          "label": "İlk Token Öncesi Canlı Tutma",
+          "hint": "İlk Token Beklenirken de SSE Kalp Atışı Gönder. Yalnızca Canlı Tutma Saniyesi 0'dan Büyükken Etkilidir."
+        },
+        "modelCatalogs": {
+          "title": "Model Kataloğu Kaynakları",
+          "hint": "Her Kaynak Bir http(s) URL'si veya Arka Uç Sunucusundaki Mutlak Dosya Yoludur. Varsayılan Kataloğu Kullanmak için Boş Bırak.",
+          "general": "Genel Katalog",
+          "codex": "Codex Kataloğu",
+          "devin": "Devin Kataloğu",
+          "placeholder": "Varsayılan"
         }
       },
       "search": {
@@ -1753,6 +1813,7 @@
         "integer_range_0_65535": "0 ile 65535 Arasında Bir Tam Sayı Gir",
         "port_range": "1 ile 65535 Arasında Geçerli Bir Bağlantı Noktası Gir",
         "integer": "Bir Tam Sayı Gir",
+        "unsafe_integer_use_source": "Bu Tam Sayı Görsel Düzenleyicinin Tam Olarak İşleyebileceği Aralığı Aşıyor. Bu Ayarı YAML Kaynak Modunda Düzenle.",
         "non_negative_integer": "Negatif Olmayan Bir Tam Sayı Gir",
         "integer_range_1_3600": "1 ile 3600 Arasında Bir Tam Sayı Gir",
         "payload_invalid_number": "Geçerli Bir Sayı Gir",
@@ -1762,7 +1823,8 @@
         "payload_replace_invalid_positions": "Seçili rolün tüm mesajlarını seçin veya pozitif tam sayılardan oluşan boş olmayan bir konum listesi girin. İkisini birden seçmeyin.",
         "payload_replace_invalid_paths": "En az bir boş olmayan JSON yolu girin. Yollar rol, all veya positions ile birlikte kullanılamaz.",
         "payload_replace_invalid_models": "Adı boş olmayan ve koşulları geçerli en az bir model ekleyin.",
-        "payload_replace_invalid_replacements": "En az bir geçerli değiştirme ekleyin. Düz metin kaynağı boş olamaz; düzenli ifadeler Go RE2 kullanır. Boş değiştirme metni eşleşmeyi siler."
+        "payload_replace_invalid_replacements": "En az bir geçerli değiştirme ekleyin. Düz metin kaynağı boş olamaz; düzenli ifadeler Go RE2 kullanır. Boş değiştirme metni eşleşmeyi siler.",
+        "invalid_catalog_source": "Bir http(s) URL'si veya Mutlak Dosya Yolu Gir"
       },
       "common": {
         "edit": "Düzenle",
@@ -1813,7 +1875,7 @@
     "search_empty_desc": "Başka Bir Dosya Adı veya E-posta Dene ya da Aramayı Temizle.",
     "search_clear": "Aramayı Temizle",
     "title": "Kota Yönetimi",
-    "refresh_all_credentials": "Tüm Kotaları Yenile",
+    "refresh_page_quotas": "Bu Sayfadaki Kotaları Yenile",
     "sort_label": "Sırala",
     "sort_default": "Varsayılan",
     "sort_soonest": "En Yakın Toparlanma",
@@ -2007,7 +2069,7 @@
     "strategy_weighted_round_robin_desc": "İstekler katman içinde ağırlığa göre bölünür.",
     "strategy_fill_first_desc": "Bir kimlik kullanılamaz olana kadar her şeyi alır, sonra sıradakine geçilir.",
     "affinity_label": "Oturum bağlılığı",
-    "affinity_desc": "Bir oturumun istekleri aynı kimliğe gider; kullanılamazsa otomatik olarak devredilir.",
+    "affinity_desc": "Bir oturumun istekleri aynı kimliğe gider. Bir hatada oturumun başka kimliğe taşınıp taşınmayacağı Yapılandırma Paneli'ndeki yeniden bağlama ayarına bağlıdır.",
     "retry_label": "Yük devretme",
     "request_retry": "Yeniden deneme turu",
     "request_retry_desc": "İlk turda tüm kimlikler başarısız olduktan sonraki ek turlar.",
@@ -2209,8 +2271,12 @@
     "models_catalog_refresh_hint": "En son model bilgilerini almak için tüm kullanıcıların paylaştığı model kataloğunu güncelleyin.",
     "models_catalog_refresh_success": "Model kataloğu güncellendi.",
     "models_catalog_refresh_failed": "Model kataloğu güncellenemedi",
-    "title": "Yönetim Merkezi Bilgisi",
+    "title": "Sistem Bilgileri",
     "about_title": "CLIProxyAPI Yönetim Merkezi",
+    "models_search": "Model veya takma ad ara",
+    "models_no_matches": "Eşleşen model yok",
+    "other_models": "Diğer",
+    "copy_value": "{{value}} değerini kopyala",
     "models_title": "Kullanılabilir Modeller",
     "models_desc": "“Listeyi yenile”ye tıklayarak güncel kullanılabilir modelleri görüntüleyin. Yeni bir model görünmüyorsa “Model kataloğunu güncelle”yi deneyin.",
     "models_loading": "Kullanılabilir Modeller Yükleniyor...",
@@ -2230,7 +2296,8 @@
     "clear_login_title": "Yerel Giriş Verisi",
     "clear_login_desc": "Yerel Olarak Kaydedilen Giriş Verisini Temizle ve Oturumu Kapat.",
     "clear_login_button": "Giriş Verisini Temizle",
-    "clear_login_confirm": "Yerel Giriş Verisi Temizlensin ve Oturum Şimdi Kapatılsın Mı?"
+    "clear_login_confirm": "Yerel Giriş Verisi Temizlensin ve Oturum Şimdi Kapatılsın Mı?",
+    "models_catalog_sources_link": "Katalog kaynakları"
   },
   "notification": {
     "trusted_proxies_restart_required": "Güvenilen Proxy Ayarları Kaydedildi. Uygulamak için Arka Ucu Yeniden Başlat.",
@@ -2451,6 +2518,7 @@
     },
     "providerNames": {
       "aiCodeMirror": "AIcodemirror",
+      "modelGo": "ModelGo",
       "meta": "Muse (Meta)",
       "gemini": "Gemini",
       "interactions": "Interactions API",
@@ -2783,6 +2851,7 @@
     "intro": "Bir Codex Kimlik Bilgisi Seç. Tarayıcıda Yetkilendirme Yaptıktan Sonra SIWC Bu Kimlik Bilgisine Bağlanır.",
     "target": "Kimlik Bilgisi",
     "active": "Aktif",
+    "invalid": "Geçersiz",
     "bound": "Bağlı · Devre Dışı",
     "unbound": "Bağlı Değil",
     "expires": "Bitiş: {{date}}",

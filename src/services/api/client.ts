@@ -13,17 +13,17 @@ import {
   REQUEST_TIMEOUT_MS,
   VERSION_HEADER_KEYS,
 } from '@/utils/constants';
+import { isRecord } from '@/utils/helpers';
 import { computeApiUrl } from '@/utils/connection';
 import { parseApiErrorResponse } from './apiError';
-
-/** The connection revision a request was sent with; responses from older connections are stale. */
-type RevisionStampedConfig = { connectionRevision?: number };
 
 class ApiClient {
   private instance: AxiosInstance;
   private apiBase: string = '';
   private managementKey: string = '';
   private connectionRevision = 0;
+
+  private readonly requestRevisions = new WeakMap<AxiosRequestConfig, number>();
 
   constructor(private readonly emitEvents: () => boolean = () => true) {
     this.instance = axios.create({
@@ -39,9 +39,9 @@ class ApiClient {
   /**
    * Set API configuration
    */
-  setConfig(config: ApiClientConfig): void {
+  setConfig(config: ApiClientConfig, { newSession = false } = {}): void {
     const apiBase = computeApiUrl(config.apiBase);
-    if (apiBase !== this.apiBase || config.managementKey !== this.managementKey) {
+    if (newSession || apiBase !== this.apiBase || config.managementKey !== this.managementKey) {
       this.connectionRevision += 1;
     }
     this.apiBase = apiBase;
@@ -59,12 +59,6 @@ class ApiClient {
     return this.connectionRevision;
   }
 
-  private isCurrentConnection(config: unknown): boolean {
-    return (
-      (config as RevisionStampedConfig | undefined)?.connectionRevision === this.connectionRevision
-    );
-  }
-
   /** Pin credentials and suppress response side effects after the owning connection changes. */
   captureConnection(isCurrent: () => boolean = () => true): ApiClient {
     const revision = this.connectionRevision;
@@ -73,6 +67,12 @@ class ApiClient {
     client.managementKey = this.managementKey;
     client.instance.defaults.timeout = this.instance.defaults.timeout;
     return client;
+  }
+
+  private canEmit(config?: AxiosRequestConfig): boolean {
+    return (
+      !!config && this.requestRevisions.get(config) === this.connectionRevision && this.emitEvents()
+    );
   }
 
   private readHeader(headers: Record<string, unknown> | undefined, keys: string[]): string | null {
@@ -133,9 +133,9 @@ class ApiClient {
     // Request interceptor
     this.instance.interceptors.request.use(
       (config) => {
+        this.requestRevisions.set(config, this.connectionRevision);
         // Set baseURL
         config.baseURL = this.apiBase;
-        (config as RevisionStampedConfig).connectionRevision = this.connectionRevision;
 
         // Add authorization header
         if (this.managementKey) {
@@ -144,15 +144,15 @@ class ApiClient {
 
         return config;
       },
-      (error) => Promise.reject(this.handleError(error))
+      (error) => {
+        throw this.handleError(error);
+      },
+      { synchronous: true }
     );
 
     // Response interceptor
     this.instance.interceptors.response.use(
       (response) => {
-        // Server metadata from an old connection must not describe the current one.
-        if (!this.isCurrentConnection(response.config)) return response;
-
         const headers = response.headers as Record<string, string | undefined>;
         const cpaVersion = this.readHeader(headers, CPA_VERSION_HEADER_KEYS);
         const cpaBuildDate = this.readHeader(headers, CPA_BUILD_DATE_HEADER_KEYS);
@@ -161,14 +161,14 @@ class ApiClient {
         const supportsPlugin = this.readBooleanHeader(headers, CPA_SUPPORT_PLUGIN_HEADER_KEYS);
 
         // Dispatch version updates for store consumers
-        if (this.emitEvents() && (version || buildDate)) {
+        if (this.canEmit(response.config) && (version || buildDate)) {
           window.dispatchEvent(
             new CustomEvent('server-version-update', {
               detail: { version: version || null, buildDate: buildDate || null },
             })
           );
         }
-        if (this.emitEvents() && supportsPlugin !== null) {
+        if (this.canEmit(response.config) && supportsPlugin !== null) {
           window.dispatchEvent(
             new CustomEvent('server-plugin-support-update', {
               detail: { supportsPlugin },
@@ -197,11 +197,17 @@ class ApiClient {
       apiError.details = responseData;
       apiError.data = responseData;
 
-      // 401 unauthorized: log out, unless events are suppressed or the request belongs to an older connection.
+      // A targeted inference check forwards upstream HTTP status. Its verification receipt
+      // is not a management-key rejection; a plain management 401 still ends the session.
+      const inferenceRefusal =
+        error.config?.url === '/credentials/verify' &&
+        isRecord(responseData) &&
+        responseData.status === 'error' &&
+        responseData.verified === false;
       if (
-        this.emitEvents() &&
         error.response?.status === 401 &&
-        this.isCurrentConnection(error.config)
+        !inferenceRefusal &&
+        this.canEmit(error.config ?? error.response.config)
       ) {
         window.dispatchEvent(new Event('unauthorized'));
       }

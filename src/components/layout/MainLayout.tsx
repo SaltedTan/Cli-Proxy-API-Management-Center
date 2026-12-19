@@ -11,7 +11,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type SyntheticEvent,
 } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, type Location } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { PageTransition } from '@/components/common/PageTransition';
@@ -271,11 +271,11 @@ const THEME_CARDS: Array<{
     key: 'auto',
     labelKey: 'theme.auto',
     colors: {
-      bg: 'linear-gradient(135deg, #ffffff 0 50%, #111111 50% 100%)',
-      card: 'linear-gradient(135deg, #ffffff 0 50%, #1a1a1a 50% 100%)',
+      bg: 'linear-gradient(135deg, #ffffff 0 50%, #0e0f12 50% 100%)',
+      card: 'linear-gradient(135deg, #ffffff 0 50%, #16171b 50% 100%)',
       border: '#bdbdbd',
-      text: '#2d2a26',
-      textMuted: 'linear-gradient(135deg, #c9c9c9 0 50%, #5a5a5a 50% 100%)',
+      text: '#0e3f66',
+      textMuted: 'linear-gradient(135deg, #c9c9c9 0 50%, #565865 50% 100%)',
     },
   },
   {
@@ -284,38 +284,40 @@ const THEME_CARDS: Array<{
     colors: {
       bg: '#ffffff',
       card: '#ffffff',
-      border: '#e5e5e5',
-      text: '#2d2a26',
-      textMuted: '#a29c95',
+      border: '#e6e6e6',
+      text: '#0e3f66',
+      textMuted: '#a09ea4',
     },
   },
   {
     key: 'light',
     labelKey: 'theme.light',
     colors: {
-      bg: '#faf9f5',
-      card: '#f0eee8',
-      border: '#e3e1db',
-      text: '#2d2a26',
-      textMuted: '#a29c95',
+      bg: '#efece5',
+      card: '#fbfaf6',
+      border: '#e0dcd2',
+      text: '#0e3f66',
+      textMuted: '#a09ea4',
     },
   },
   {
     key: 'dark',
     labelKey: 'theme.dark',
     colors: {
-      bg: '#151412',
-      card: '#1d1b18',
-      border: '#3a3530',
-      text: '#f6f4f1',
-      textMuted: '#9c958d',
+      bg: '#0e0f12',
+      card: '#16171b',
+      border: '#2a2b32',
+      text: '#5fa8de',
+      textMuted: '#858794',
     },
   },
 ];
 
+const renderMainRoutes = (location: Location) => <MainRoutes location={location} />;
+
 export function MainLayout() {
   const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
+  const showNotification = useNotificationStore((state) => state.showNotification);
   const location = useLocation();
 
   const logout = useAuthStore((state) => state.logout);
@@ -725,12 +727,17 @@ export function MainLayout() {
   ];
   const navItems = navGroups.flatMap((group) => flattenNavItems(group.items));
   const navOrder = navItems.map((item) => item.path);
-  const getRouteOrder = (pathname: string) => {
+  const navOrderRef = useRef(navOrder);
+  useLayoutEffect(() => {
+    navOrderRef.current = navOrder;
+  });
+  const getRouteOrder = useCallback((pathname: string) => {
+    const order = navOrderRef.current;
     const trimmedPath =
       pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
     const normalizedPath = trimmedPath === '/dashboard' ? '/' : trimmedPath;
 
-    const authFilesIndex = navOrder.indexOf('/auth-files');
+    const authFilesIndex = order.indexOf('/auth-files');
     if (authFilesIndex !== -1) {
       if (normalizedPath === '/auth-files') return authFilesIndex;
       if (normalizedPath.startsWith('/auth-files/')) {
@@ -740,13 +747,13 @@ export function MainLayout() {
       }
     }
 
-    const exactIndex = navOrder.indexOf(normalizedPath);
+    const exactIndex = order.indexOf(normalizedPath);
     if (exactIndex !== -1) return exactIndex;
-    const nestedIndex = navOrder.findIndex(
+    const nestedIndex = order.findIndex(
       (path) => path !== '/' && normalizedPath.startsWith(`${path}/`)
     );
     return nestedIndex === -1 ? null : nestedIndex;
-  };
+  }, []);
 
   const getTransitionVariant = useCallback((fromPathname: string, toPathname: string) => {
     const normalize = (pathname: string) => {
@@ -998,11 +1005,9 @@ export function MainLayout() {
   return (
     <div
       className={`app-shell ${sidebarCollapsed ? 'sidebar-is-collapsed' : ''} ${
-        isPluginResourcePage ? 'plugin-resource-shell' : ''
-      } ${arrivingFromLogin ? 'app-shell--arriving' : ''}`}
+        arrivingFromLogin ? 'app-shell--arriving' : ''
+      }`}
     >
-      <div className="top-gradient-blur" aria-hidden="true" />
-
       <header className="main-header" ref={headerRef}>
         <button
           type="button"
@@ -1228,7 +1233,7 @@ export function MainLayout() {
           >
             <PluginProviderLogos.Provider value={currentPluginData?.logos ?? EMPTY_PROVIDER_LOGOS}>
               <PageTransition
-                render={(location) => <MainRoutes location={location} />}
+                render={renderMainRoutes}
                 getRouteOrder={getRouteOrder}
                 getTransitionVariant={getTransitionVariant}
                 scrollContainerRef={contentRef}

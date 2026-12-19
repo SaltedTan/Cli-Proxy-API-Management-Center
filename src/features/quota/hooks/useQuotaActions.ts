@@ -11,6 +11,7 @@ import {
   commitIfQuotaCacheCurrent,
   useNotificationStore,
 } from '@/stores';
+import { confirmResetCredit } from '../providers/codex/confirmResetCredit';
 import type { AuthFileItem } from '@/types';
 import { getStatusFromError } from '@/utils/quota';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
@@ -25,10 +26,9 @@ const getQuotaState = (adapter: QuotaAdapter, file: AuthFileItem): QuotaCardStat
  * `reloadFiles` refetches the auth-file listing in the background; a reset
  * calls it because it also clears the credential's cooldowns.
  */
-export function useQuotaActions(disableControls: boolean, reloadFiles: () => void) {
+export function useQuotaActions(disableControls: boolean, reloadFiles?: () => void) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
-  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const [resettingQuotaName, setResettingQuotaName] = useState<string | null>(null);
 
   const refreshQuota = useCallback(
@@ -79,25 +79,24 @@ export function useQuotaActions(disableControls: boolean, reloadFiles: () => voi
       if (!adapter.resetQuota) return;
       if (disableControls || file.disabled) return;
       const cacheKey = getQuotaCacheKey(file);
-      if (getQuotaState(adapter, file)?.status === 'loading') return;
-      if (resettingQuotaName === cacheKey) return;
+      const quota = getQuotaState(adapter, file);
+      if (quota?.status === 'loading' || resettingQuotaName === cacheKey) return;
 
-      showConfirmation({
-        title: t('codex_quota.reset_confirm_title'),
-        message: t('codex_quota.reset_confirm_message', { name: file.name }),
-        confirmText: t('codex_quota.reset_confirm_button'),
-        variant: 'primary',
-        onConfirm: async () => {
-          setResettingQuotaName(cacheKey);
-          try {
-            await runQuotaReset(adapter, file, t, showNotification, reloadFiles);
-          } finally {
-            setResettingQuotaName((current) => (current === cacheKey ? null : current));
-          }
-        },
+      confirmResetCredit(file, quota, t, async (creditId) => {
+        // A refresh or credential invalidation can replace the list while the picker is open.
+        if (getQuotaState(adapter, file) !== quota) {
+          showNotification(t('codex_quota.reset_credit_unavailable'), 'warning');
+          return;
+        }
+        setResettingQuotaName(cacheKey);
+        try {
+          await runQuotaReset(adapter, file, creditId, t, showNotification, reloadFiles);
+        } finally {
+          setResettingQuotaName((current) => (current === cacheKey ? null : current));
+        }
       });
     },
-    [disableControls, reloadFiles, resettingQuotaName, showConfirmation, showNotification, t]
+    [disableControls, reloadFiles, resettingQuotaName, showNotification, t]
   );
 
   return { resettingQuotaName, refreshQuota, resetQuota };

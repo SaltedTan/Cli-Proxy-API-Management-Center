@@ -19,17 +19,17 @@ const response = (body: unknown, statusCode = 200) => ({
 });
 const mocks: Array<{ mockRestore(): void }> = [];
 
-function setup({ changeConnectionOnRead = false, readStatus = 200 } = {}) {
+function setup({ changeConnectionOnRead = false, readStatus = 200, consumeStatus = 200 } = {}) {
   let revision = 1;
   mocks.push(spyOn(apiClient, 'getConnectionRevision').mockImplementation(() => revision));
   mocks.push(
     spyOn(apiCallApi, 'request').mockImplementation(async (payload) => {
       if (payload.url === CODEX_RATE_LIMIT_RESET_CREDITS_CONSUME_URL) {
-        return response({ code: 'reset' });
+        return response({ code: 'reset' }, consumeStatus);
       }
       // The quota read follows the cooldown clear.
       if (changeConnectionOnRead) revision += 1;
-      return response({}, readStatus);
+      return response({ credits: [] }, readStatus);
     })
   );
   const clear = spyOn(authFilesApi, 'resetCooldown').mockResolvedValue({
@@ -45,6 +45,7 @@ function setup({ changeConnectionOnRead = false, readStatus = 200 } = {}) {
     runQuotaReset(
       adapter,
       file,
+      'test-credit',
       t,
       (message, type) => {
         messages.push(message);
@@ -91,10 +92,10 @@ describe('runQuotaReset', () => {
     expect(clear).toHaveBeenCalledTimes(1);
     expect(reloads()).toBe(1);
     expect(notices).toEqual(['warning']);
-    expect(messages).toEqual(['codex_quota.reset_success_refresh_failed']);
+    expect(messages).toEqual(['codex_quota.reset_refresh_failed']);
     const quota = useQuotaStore.getState().codexQuota[getQuotaCacheKey(file)];
     expect(quota?.status).toBe('error');
-    expect(quota?.errorStatus).toBe(503);
+    expect(quota?.error).toBe('codex_quota.reset_refresh_failed');
   });
 
   test('discards a failed read after the reset when the connection changed', async () => {
@@ -105,10 +106,20 @@ describe('runQuotaReset', () => {
     expect(useQuotaStore.getState().codexQuota[getQuotaCacheKey(file)]).toBeUndefined();
   });
 
-  test('does not reload when the cooldown clear failed', async () => {
-    const { clear, notices, reloads, run } = setup();
+  test('warns without reporting a failure when the cooldown clear failed', async () => {
+    const { clear, messages, notices, run } = setup();
     clear.mockRejectedValue(new Error('offline'));
     await run();
+    expect(notices).toEqual(['warning']);
+    expect(messages).toEqual(['codex_quota.reset_cooldown_failed']);
+    const quota = useQuotaStore.getState().codexQuota[getQuotaCacheKey(file)];
+    expect(quota?.status).toBe('error');
+  });
+
+  test('reports a failure and does not reload when the redemption is refused', async () => {
+    const { clear, notices, reloads, run } = setup({ consumeStatus: 503 });
+    await run();
+    expect(clear).not.toHaveBeenCalled();
     expect(reloads()).toBe(0);
     expect(notices).toEqual(['error']);
   });

@@ -8,14 +8,17 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import type { AuthState, LoginCredentials, ConnectionStatus } from '@/types';
 import { STORAGE_KEY_AUTH } from '@/utils/constants';
 import { isCurrentObfuscated } from '@/utils/encryption';
-import { obfuscatedStorage } from '@/services/storage/secureStorage';
+import { optionalLocalStorage } from '@/services/storage/optionalLocalStorage';
+import { ObfuscatedStorageService } from '@/services/storage/secureStorage';
 import { apiClient } from '@/services/api/client';
-import { guardConfigConnection } from '@/services/api/configValue';
 import { LegacyBackendError, probeLegacyBackend } from '@/services/api/legacyBackendProbe';
+import { useNotificationStore } from './useNotificationStore';
 import { useConfigStore } from './useConfigStore';
 import { useModelsStore } from './useModelsStore';
 import { useQuotaStore } from './useQuotaStore';
 import { detectApiBaseFromLocation, normalizeApiBase } from '@/utils/connection';
+
+const authStorage = new ObfuscatedStorageService(() => optionalLocalStorage);
 
 interface AuthStoreState extends AuthState {
   connectionStatus: ConnectionStatus;
@@ -36,7 +39,7 @@ let restoreSessionPromise: Promise<boolean> | null = null;
 /** Standalone entries from the pre-React panel; the persisted auth store supersedes them. */
 const LEGACY_AUTH_STORAGE_KEYS = ['apiBase', 'apiUrl', 'managementKey'];
 const clearLegacyAuthStorage = () => {
-  LEGACY_AUTH_STORAGE_KEYS.forEach((key) => obfuscatedStorage.removeItem(key));
+  LEGACY_AUTH_STORAGE_KEYS.forEach((key) => authStorage.removeItem(key));
 };
 
 /**
@@ -67,13 +70,13 @@ export const useAuthStore = create<AuthStoreState>()(
         if (restoreSessionPromise) return restoreSessionPromise;
 
         restoreSessionPromise = (async () => {
-          const wasLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
+          const wasLoggedIn = optionalLocalStorage.getItem('isLoggedIn') === 'true';
           const legacyBase =
-            obfuscatedStorage.getItem<string>('apiBase') ||
-            obfuscatedStorage.getItem<string>('apiUrl', { encrypt: true });
+            authStorage.getItem<string>('apiBase') ||
+            authStorage.getItem<string>('apiUrl', { encrypt: true });
           // The legacy panel had no remember option and deleted its key on logout. Adopt the key
           // only for a session that is still logged in, and drop the legacy entries either way.
-          const legacyKey = wasLoggedIn ? obfuscatedStorage.getItem<string>('managementKey') : null;
+          const legacyKey = wasLoggedIn ? authStorage.getItem<string>('managementKey') : null;
           clearLegacyAuthStorage();
 
           const { apiBase, managementKey, rememberPassword } = get();
@@ -111,8 +114,7 @@ export const useAuthStore = create<AuthStoreState>()(
       },
 
       hasRestorableSession: () => {
-        if (typeof localStorage === 'undefined') return false;
-        const wasLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
+        const wasLoggedIn = optionalLocalStorage.getItem('isLoggedIn') === 'true';
         const { apiBase, managementKey } = get();
         // 与 restoreSession 相同：地址总能回退到当前访问地址，因此只需地址非空的占位判断
         const base = apiBase || detectApiBaseFromLocation();
@@ -124,7 +126,11 @@ export const useAuthStore = create<AuthStoreState>()(
         const apiBase = normalizeApiBase(credentials.apiBase);
         const managementKey = credentials.managementKey.trim();
         const rememberPassword = credentials.rememberPassword ?? get().rememberPassword ?? false;
-        let revision: number | null = null;
+
+        // A retry with identical credentials still owns a new attempt (and new response events).
+        apiClient.setConfig({ apiBase, managementKey }, { newSession: true });
+        const attempt = apiClient.getConnectionRevision();
+        const isCurrentAttempt = () => attempt === apiClient.getConnectionRevision();
 
         try {
           set({
@@ -138,31 +144,26 @@ export const useAuthStore = create<AuthStoreState>()(
           useQuotaStore.getState().clearQuotaCache();
           useQuotaStore.getState().clearCodexCreditOverageOperations();
 
-          // 配置 API 客户端
-          apiClient.setConfig({
-            apiBase,
-            managementKey,
-          });
-
-          // Test the connection; diagnose an old backend only when v8 routes are missing.
-          revision = apiClient.getConnectionRevision();
-          const assertCurrentConnection = guardConfigConnection();
+          // 测试连接 - 获取配置。只在 v8 路由不存在时诊断旧版后端。
           try {
             await useConfigStore.getState().fetchConfig(true);
           } catch (error) {
             if (
               (error as { status?: number })?.status === 404 &&
-              revision === apiClient.getConnectionRevision() &&
+              isCurrentAttempt() &&
               (await probeLegacyBackend(apiBase, managementKey)) &&
-              revision === apiClient.getConnectionRevision()
+              isCurrentAttempt()
             ) {
               throw new LegacyBackendError();
             }
             throw error;
           }
 
-          // A logout or newer login during the request owns the session now.
-          assertCurrentConnection();
+          if (!isCurrentAttempt()) {
+            throw new DOMException('The management connection changed.', 'AbortError');
+          }
+
+          // 登录成功
           set({
             isAuthenticated: true,
             apiBase,
@@ -172,14 +173,13 @@ export const useAuthStore = create<AuthStoreState>()(
           });
           clearLegacyAuthStorage();
           if (rememberPassword) {
-            localStorage.setItem('isLoggedIn', 'true');
+            optionalLocalStorage.setItem('isLoggedIn', 'true');
           } else {
-            localStorage.removeItem('isLoggedIn');
+            optionalLocalStorage.removeItem('isLoggedIn');
           }
         } catch (error: unknown) {
-          if (revision === null || revision === apiClient.getConnectionRevision()) {
-            set({ connectionStatus: 'error' });
-          }
+          // A current 401 may have synchronously logged out. Preserve its original error.
+          if (isCurrentAttempt()) set({ connectionStatus: 'error' });
           throw error;
         }
       },
@@ -187,7 +187,8 @@ export const useAuthStore = create<AuthStoreState>()(
       // 登出
       logout: () => {
         restoreSessionPromise = null;
-        apiClient.setConfig({ apiBase: '', managementKey: '' });
+        useNotificationStore.getState().clearSession();
+        apiClient.setConfig({ apiBase: '', managementKey: '' }, { newSession: true });
         useConfigStore.getState().clearCache();
         useModelsStore.getState().clearCache();
         useQuotaStore.getState().clearQuotaCache();
@@ -201,7 +202,7 @@ export const useAuthStore = create<AuthStoreState>()(
           supportsPlugin: false,
           connectionStatus: 'disconnected',
         });
-        localStorage.removeItem('isLoggedIn');
+        optionalLocalStorage.removeItem('isLoggedIn');
         clearLegacyAuthStorage();
       },
 
@@ -257,21 +258,21 @@ export const useAuthStore = create<AuthStoreState>()(
       storage: createJSONStorage(() => ({
         getItem: (name) => {
           // Retire all pre-v2 login credentials without decoding or migrating them.
-          localStorage.removeItem('managementKey');
-          const raw = localStorage.getItem(name);
+          optionalLocalStorage.removeItem('managementKey');
+          const raw = optionalLocalStorage.getItem(name);
           if (!raw || !isCurrentObfuscated(raw)) {
-            localStorage.removeItem(name);
-            localStorage.removeItem('isLoggedIn');
+            optionalLocalStorage.removeItem(name);
+            optionalLocalStorage.removeItem('isLoggedIn');
             return null;
           }
-          const data = obfuscatedStorage.getItem<AuthStoreState>(name);
+          const data = authStorage.getItem<AuthStoreState>(name);
           return data ? JSON.stringify(data) : null;
         },
         setItem: (name, value) => {
-          obfuscatedStorage.setItem(name, JSON.parse(value));
+          authStorage.setItem(name, JSON.parse(value));
         },
         removeItem: (name) => {
-          obfuscatedStorage.removeItem(name);
+          authStorage.removeItem(name);
         },
       })),
       partialize: (state) => ({

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuthStore, useNotificationStore } from '@/stores';
+import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { oauthApi, pluginsApi } from '@/services/api';
 import { classifyOAuthCallbackError } from '@/services/api/oauthCallbackError';
 import { getErrorMessage } from '@/utils/helpers';
@@ -32,6 +32,8 @@ export interface ProviderFlowState {
   callbackValidation?: string;
   /** 本次尝试使用的登录代理（原值，仅内存；展示时必须脱敏）。 */
   proxyUrl?: string;
+  /** 提供商尚缺的必填配置项（配置页字段 id）：登录未发起，对话框引导去配置。 */
+  missingConfigField?: string;
 }
 
 interface UseOAuthFlowsOptions {
@@ -78,7 +80,7 @@ export function usePluginOAuthProviders(apiBase: string) {
  */
 export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions) {
   const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
+  const showNotification = useNotificationStore((state) => state.showNotification);
   const [states, setStates] = useState<Record<string, ProviderFlowState>>({});
   /** 本次会话新增的凭证数（含 Vertex 导入），换连接时归零。 */
   const [addedCount, setAddedCount] = useState(0);
@@ -273,6 +275,7 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       callbackUrl: '',
       callbackSubmitting: false,
       proxyUrl: proxyPlan.kind === 'proxy' ? proxyPlan.url : undefined,
+      missingConfigField: undefined,
     };
     if (proxyPlan.kind === 'invalid') {
       // Never fall back to a login without the requested proxy: fail before any request.
@@ -294,6 +297,18 @@ export function useOAuthFlows({ providerCards, isFocused }: UseOAuthFlowsOptions
       error: undefined,
     });
     try {
+      if (provider === 'google-ultra') {
+        const { googleUltraMissingField: field } = await useConfigStore
+          .getState()
+          .fetchConfig(true);
+        if (!attempt.isCurrent()) return;
+        if (field) {
+          attempt.invalidate();
+          setStates((prev) => ({ ...prev, [provider]: { missingConfigField: field } }));
+          notify(provider, providerText(provider, 'config_required'), 'warning');
+          return;
+        }
+      }
       const res = await oauthApi.startAuth(
         provider,
         attempt.signal,

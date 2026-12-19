@@ -1,4 +1,12 @@
 {
+  "recovery": {
+    "sign_in": "Войти повторно",
+    "sign_in_required": "Требуется вход",
+    "expired_sign_in_required": "Срок истёк; войдите повторно",
+    "wrongCallback": "Вставьте URL обратного вызова именно для этой попытки входа.",
+    "sign_in_hint": "Войдите здесь под той же учётной записью. Вход на другом устройстве или в клиенте не обновит данные этого прокси.",
+    "signed_in": "Вход выполнен"
+  },
   "common": {
     "login": "Войти",
     "logout": "Выйти",
@@ -112,7 +120,7 @@
     "plugins": "Плагины",
     "config_management": "Панель конфигурации",
     "logs": "Просмотр логов",
-    "system_info": "Информация системы"
+    "system_info": "О системе"
   },
   "nav_groups": {
     "operate": "Работа",
@@ -496,6 +504,7 @@
     "filter_meta": "Muse (Meta)",
     "filter_devin": "Devin",
     "filter_antigravity": "Antigravity",
+    "filter_google-ultra": "Google(SIWG)",
     "filter_xai": "xAI",
     "filter_iflow": "iFlow",
     "filter_vertex": "Vertex",
@@ -516,6 +525,7 @@
     "status_disabled_success": "\"{{name}}\" отключён",
     "batch_status_success": "{{count}} файлов обновлено",
     "batch_status_partial": "{{success}} обновлено, {{failed}} не удалось",
+    "batch_delete_result": "Удалено: {{success}}. Не удалено: {{failed}}.",
     "batch_delete_title": "Удалить выбранные файлы",
     "batch_delete_confirm": "Удалить {{count}} файлов?",
     "batch_selected": "{{count}} выбрано",
@@ -591,13 +601,7 @@
     "refresh_failing": "Не удаётся обновить токен",
     "refresh_failing_unknown": "Сервер не сообщил причину",
     "refresh_failing_at": "Последний сбой: {{time}}",
-    "refresh_failing_next": "Следующая попытка: {{time}}",
-    "delete_all_partial": "Удалено {{deleted}} из {{expected}} файлов авторизации. Сервер не смог удалить остальные; в списке показаны оставшиеся.",
-    "delete_all_unverified_one": "Удалён {{count}} файл, но не удалось обновить список, чтобы проверить, что осталось.",
-    "delete_all_unverified_few": "Удалено {{count}} файла, но не удалось обновить список, чтобы проверить, что осталось.",
-    "delete_all_unverified_many": "Удалено {{count}} файлов, но не удалось обновить список, чтобы проверить, что осталось.",
-    "delete_all_unverified_other": "Удалено {{count}} файла, но не удалось обновить список, чтобы проверить, что осталось.",
-    "delete_all_unverified_unknown": "Файлы удалены, но не удалось обновить список, чтобы проверить, что осталось."
+    "refresh_failing_next": "Следующая попытка: {{time}}"
   },
   "antigravity_subscription": {
     "plan_unknown": "Неизвестно",
@@ -705,14 +709,17 @@
     "credit_unlimited": "Без ограничений",
     "reset_credits_label": "Ручные сбросы",
     "reset_credits_expiry_label": "Срок действия ручных сбросов ({{timezone}})",
+    "reset_credit_select": "Выберите ручной сброс",
+    "reset_credit_hint": "Выбранный ручной сброс будет использован для сброса квоты Codex для «{{name}}». Время истечения — местное.",
+    "reset_credit_unavailable": "Ручной сброс недоступен. Обновите данные о квоте и попробуйте снова.",
     "reset_credit_number": "Сброс {{index}}",
     "reset_credits_expiry_failed": "Не удалось загрузить срок действия ручных сбросов: {{message}}",
     "reset_credits_invalid_payload": "Недопустимый ответ о сроке действия ручных сбросов",
     "reset_button": "Сбросить квоту",
     "reset_confirm_title": "Сброс квоты Codex",
-    "reset_confirm_message": "Для сброса квоты Codex для «{{name}}» будет использован 1 ручной сброс. Продолжить?",
     "reset_confirm_button": "Сбросить квоту",
     "reset_not_confirmed": "Сброс квоты не подтверждён. Обновите квоту перед повторной попыткой.",
+    "reset_refresh_failed": "Квота сброшена, но не удалось прочитать новый баланс. Обновите квоту; не расходуйте ещё один сброс.",
     "reset_cooldown_failed": "Квота сброшена, но период ожидания шлюза не снят. В исходном подключении используйте очистку периода ожидания на странице учётных данных; не расходуйте ещё один сброс.",
     "reset_success": "Квота Codex для «{{name}}» сброшена",
     "reset_failed": "Не удалось сбросить квоту Codex для «{{name}}»: {{message}}",
@@ -750,8 +757,7 @@
     "credit_overage_error_unsupported": "Сейчас изменить настройку здесь нельзя. Просмотрите или измените её в настройках ChatGPT.",
     "credit_overage_error_rate_limited": "Слишком много запросов. Повторите попытку позже.",
     "credit_overage_error_failed": "Не удалось обновить настройку. Повторите попытку позже.",
-    "credit_overage_error_unavailable": "Сейчас эти учётные данные не позволяют изменить настройку. Обновите их сведения и повторите попытку.",
-    "reset_success_refresh_failed": "Квота Codex для «{{name}}» сброшена, но обновить квоту не удалось: {{message}}"
+    "credit_overage_error_unavailable": "Сейчас эти учётные данные не позволяют изменить настройку. Обновите их сведения и повторите попытку."
   },
   "devin_quota": {
     "daily": "Дневной лимит",
@@ -807,6 +813,14 @@
     "weekly": "Недельный лимит",
     "unknown": "Неизвестно",
     "remaining": "Осталось {{percent}}%"
+  },
+  "google_ultra_quota": {
+    "monthly": "Общая месячная квота",
+    "empty_title": "Файлы авторизации Google(SIWG) OAuth отсутствуют",
+    "empty_desc": "Войдите через Google(SIWG) OAuth, чтобы увидеть квоту.",
+    "idle": "Проверить квоту",
+    "loading": "Загрузка квоты…",
+    "load_failed": "Не удалось загрузить квоту: {{message}}"
   },
   "plugin_quota": {
     "empty_title": "Нет файлов плагинов",
@@ -1060,6 +1074,16 @@
     "anthropic_oauth_status_error": "Ошибка аутентификации:",
     "anthropic_oauth_start_error": "Не удалось запустить Anthropic OAuth:",
     "anthropic_oauth_polling_error": "Не удалось проверить статус аутентификации:",
+    "google_ultra_config_required": "Перед входом через Google(SIWG) укажите ID, секрет и версию клиента.",
+    "google_ultra_oauth_title": "Google(SIWG) OAuth",
+    "google_ultra_oauth_button": "Начать вход Google(SIWG)",
+    "google_ultra_open_link": "Открыть ссылку",
+    "google_ultra_copy_link": "Скопировать ссылку",
+    "google_ultra_oauth_status_waiting": "Ожидание аутентификации...",
+    "google_ultra_oauth_status_success": "Аутентификация успешна!",
+    "google_ultra_oauth_status_error": "Ошибка аутентификации:",
+    "google_ultra_oauth_start_error": "Не удалось запустить Google(SIWG) OAuth:",
+    "google_ultra_oauth_polling_error": "Не удалось проверить статус аутентификации:",
     "antigravity_oauth_title": "Antigravity OAuth",
     "antigravity_oauth_button": "Начать вход Antigravity",
     "antigravity_oauth_hint": "Войдите с аккаунтом Google.",
@@ -1177,6 +1201,8 @@
     "optional_step": "Необязательно",
     "generating_link": "Создание ссылки для входа…",
     "waiting_background_hint": "Закрытие окна не прервёт вход",
+    "config_required_title": "Сначала настройте OAuth-клиент",
+    "go_to_config": "Перейти к настройкам",
     "restart_login": "Начать заново",
     "login_proxy_toggle": "Прокси для входа",
     "login_proxy_status_invalid": "Недопустимый",
@@ -1378,10 +1404,6 @@
           "label": "Объявлять требование аутентификации",
           "hint": "По умолчанию включено. Только метаданные объявления; реальная аутентификация API не меняется."
         },
-        "discoveryAdvertiseManagement": {
-          "label": "Объявлять сервис управления",
-          "hint": "По умолчанию выключено. Объявляет лишь наличие сервиса управления; права удалённого доступа не меняются."
-        },
         "discoveryTitle": "Обнаружение в локальной сети",
         "discoveryHint": "Нужны физические интерфейсы с поддержкой multicast и прослушивание не на loopback. Docker обычно требует сеть host; доступность не гарантируется."
       },
@@ -1395,6 +1417,11 @@
         "oauthHint": "Эти настройки провайдеров применяются только к OAuth и учётным данным из файлов, но не к API-ключам.",
         "claudeTitle": "Claude",
         "codexTitle": "Codex",
+        "googleUltraClientId": "ID клиента",
+        "googleUltraClientSecret": "Секрет клиента",
+        "googleUltraClientVersion": "Версия клиента",
+        "googleUltraClientVersionHint": "Версия клиента, передаваемая в заголовках запроса x-goog-api-client и User-Agent.",
+        "googleUltraHint": "Нужны все три значения. Пока они не сохранены, вход и запросы для этого провайдера отключены.",
         "antigravityTitle": "Antigravity",
         "xaiTitle": "xAI",
         "liveRelayTitle": "Медиаретранслятор Codex Live",
@@ -1507,6 +1534,37 @@
         "codexLiveMediaRelayICEServers": {
           "label": "ICE-серверы",
           "hint": "Необязательные STUN/TURN-серверы с URL stun:, stuns:, turn: или turns:. JSON API конфигурации не возвращает учётные данные TURN. Вводите секрет в поле пароля; не допускайте его попадания в снимки экрана и журналы."
+        },
+        "routingSessionAffinityRebindOn": {
+          "label": "Перепривязка сессии при сбое",
+          "hint": "Действует только при включённой привязке сессий. Любой сбой (по умолчанию): любой сбой учётных данных переносит сессию на резервные учётные данные. Квота или авторизация: временные ошибки переключают только текущий запрос, сессия остаётся на своих учётных данных; ошибки квоты, авторизации и модели переносят её. Никогда: привязанная сессия не переходит на другие учётные данные, вместо этого возвращается ошибка.",
+          "any": "Любой сбой",
+          "quota": "Квота или авторизация",
+          "never": "Никогда"
+        },
+        "routingSessionAffinityRebindOnModels": {
+          "label": "Модели без перепривязки",
+          "hint": "Для перечисленных моделей всегда действует «Никогда», независимо от условия перепривязки. Сравнение не учитывает регистр и суффиксы рассуждения вроде (high). Действует только при включённой привязке сессий."
+        },
+        "maxRequestBodyBytes": {
+          "label": "Макс. размер тела запроса (байт)",
+          "hint": "Максимальный размер тела входящего запроса, который принимает сервер. 0, отрицательное число или пустое поле отключают ограничение."
+        },
+        "tlsHandshakeTimeoutSeconds": {
+          "label": "Тайм-аут TLS-рукопожатия с upstream (сек)",
+          "hint": "Ограничивает только TLS-рукопожатие встроенного TLS-клиента для upstream, который используется для Claude Code и Codex/ChatGPT. Не влияет на установку соединения, CONNECT через прокси и уже открытые потоки. 0, отрицательное число или пустое поле отключают ограничение."
+        },
+        "sendKeepaliveBeforeFt": {
+          "label": "Keepalive до первого токена",
+          "hint": "Отправлять SSE-heartbeat и во время ожидания первого токена. Действует, только если период keepalive больше 0."
+        },
+        "modelCatalogs": {
+          "title": "Источники каталогов моделей",
+          "hint": "Источник — URL http(s) или абсолютный путь к файлу на хосте бэкенда. Оставьте пустым, чтобы использовать каталог по умолчанию.",
+          "general": "Общий каталог",
+          "codex": "Каталог Codex",
+          "devin": "Каталог Devin",
+          "placeholder": "По умолчанию"
         }
       },
       "search": {
@@ -1769,6 +1827,7 @@
         "integer_range_0_65535": "Введите целое число от 0 до 65535",
         "port_range": "Введите корректный порт от 1 до 65535",
         "integer": "Введите целое число",
+        "unsafe_integer_use_source": "Это целое число выходит за пределы диапазона, который визуальный редактор обрабатывает точно. Измените этот параметр в режиме исходного кода YAML.",
         "non_negative_integer": "Введите неотрицательное целое число",
         "integer_range_1_3600": "Введите целое число от 1 до 3600",
         "payload_invalid_number": "Введите корректное число",
@@ -1778,7 +1837,8 @@
         "payload_replace_invalid_positions": "Выберите все сообщения роли или задайте непустой список положительных номеров позиций, но не оба варианта.",
         "payload_replace_invalid_paths": "Укажите хотя бы один непустой путь JSON. Пути несовместимы с ролью, all и positions.",
         "payload_replace_invalid_models": "Добавьте хотя бы одну модель с непустым именем и корректными условиями.",
-        "payload_replace_invalid_replacements": "Добавьте хотя бы одну допустимую замену. Исходный текст не может быть пустым; регулярные выражения используют Go RE2. Пустая замена удаляет совпадение."
+        "payload_replace_invalid_replacements": "Добавьте хотя бы одну допустимую замену. Исходный текст не может быть пустым; регулярные выражения используют Go RE2. Пустая замена удаляет совпадение.",
+        "invalid_catalog_source": "Введите URL http(s) или абсолютный путь к файлу."
       },
       "common": {
         "edit": "Изменить",
@@ -1829,7 +1889,7 @@
     "search_empty_desc": "Попробуйте другое имя файла или адрес электронной почты либо очистите поиск.",
     "search_clear": "Очистить поиск",
     "title": "Управление квотами",
-    "refresh_all_credentials": "Обновить все квоты",
+    "refresh_page_quotas": "Обновить квоты на этой странице",
     "sort_label": "Сортировка",
     "sort_default": "По умолчанию",
     "sort_soonest": "Сначала ближайшее восстановление",
@@ -2033,7 +2093,7 @@
     "strategy_weighted_round_robin_desc": "Запросы распределяются по уровню пропорционально весам.",
     "strategy_fill_first_desc": "Одни учётные данные принимают всё, пока не станут недоступны, затем следующие.",
     "affinity_label": "Привязка сессий",
-    "affinity_desc": "Запросы одной сессии идут на одни учётные данные, с переключением при их недоступности.",
+    "affinity_desc": "Запросы одной сессии идут на одни учётные данные. Переносится ли сессия на другие учётные данные при сбое, определяет условие перепривязки в панели конфигурации.",
     "retry_label": "Переключение при сбоях",
     "request_retry": "Раунды повторов",
     "request_retry_desc": "Дополнительные раунды после сбоя всех учётных данных в первом раунде.",
@@ -2235,8 +2295,12 @@
     "models_catalog_refresh_hint": "Обновить общий для всех пользователей каталог моделей, чтобы получить актуальную информацию.",
     "models_catalog_refresh_success": "Каталог моделей обновлён.",
     "models_catalog_refresh_failed": "Не удалось обновить каталог моделей",
-    "title": "Информация о центре управления",
+    "title": "О системе",
     "about_title": "CLI Proxy API Management Center",
+    "models_search": "Поиск по модели или псевдониму",
+    "models_no_matches": "Подходящих моделей нет",
+    "other_models": "Другие",
+    "copy_value": "Скопировать {{value}}",
     "models_title": "Доступные модели",
     "models_desc": "Нажмите «Обновить список», чтобы увидеть актуальные доступные модели. Если новой модели нет в списке, попробуйте «Обновить каталог моделей».",
     "models_loading": "Загрузка доступных моделей...",
@@ -2256,7 +2320,8 @@
     "clear_login_title": "Локальные данные входа",
     "clear_login_desc": "Очистите локально сохранённые данные входа и выполните выход.",
     "clear_login_button": "Очистить данные входа",
-    "clear_login_confirm": "Очистить локальные данные входа и выйти?"
+    "clear_login_confirm": "Очистить локальные данные входа и выйти?",
+    "models_catalog_sources_link": "Источники каталога"
   },
   "notification": {
     "trusted_proxies_restart_required": "Настройки доверенных прокси сохранены. Перезапустите бэкенд для их применения.",
@@ -2481,6 +2546,7 @@
     },
     "providerNames": {
       "aiCodeMirror": "AIcodemirror",
+      "modelGo": "ModelGo",
       "meta": "Muse (Meta)",
       "gemini": "Gemini",
       "interactions": "Interactions API",
@@ -2813,6 +2879,7 @@
     "intro": "Выберите учётные данные Codex. После авторизации в браузере SIWC будет привязан к ним.",
     "target": "Учётные данные",
     "active": "Активен",
+    "invalid": "Недействителен",
     "bound": "Привязан · неактивен",
     "unbound": "Не привязан",
     "expires": "Истекает {{date}}",

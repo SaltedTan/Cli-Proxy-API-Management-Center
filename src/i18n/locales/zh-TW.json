@@ -1,4 +1,12 @@
 {
+  "recovery": {
+    "sign_in": "重新登入",
+    "sign_in_required": "需要重新登入",
+    "expired_sign_in_required": "已過期，需要重新登入",
+    "wrongCallback": "請貼上本次登入的回呼網址。",
+    "sign_in_hint": "請在這裡登入同一個帳號。在其他機器或用戶端登入不會更新此代理上的憑證。",
+    "signed_in": "已重新登入"
+  },
   "common": {
     "login": "登入",
     "logout": "登出",
@@ -490,6 +498,7 @@
     "filter_meta": "Muse (Meta)",
     "filter_devin": "Devin",
     "filter_antigravity": "Antigravity",
+    "filter_google-ultra": "Google(SIWG)",
     "filter_xai": "xAI",
     "filter_iflow": "iFlow",
     "filter_vertex": "Vertex",
@@ -510,6 +519,7 @@
     "status_disabled_success": "已停用「{{name}}」",
     "batch_status_success": "已成功更新 {{count}} 個檔案",
     "batch_status_partial": "成功 {{success}} 個，失敗 {{failed}} 個",
+    "batch_delete_result": "已刪除：{{success}}，未刪除：{{failed}}。",
     "batch_delete_title": "刪除已選檔案",
     "batch_delete_confirm": "確定要刪除 {{count}} 個檔案嗎？",
     "batch_selected": "已選 {{count}} 項",
@@ -585,10 +595,7 @@
     "refresh_failing": "權杖重新整理失敗",
     "refresh_failing_unknown": "伺服器未提供原因",
     "refresh_failing_at": "最近失敗於 {{time}}",
-    "refresh_failing_next": "下次嘗試 {{time}}",
-    "delete_all_partial": "已刪除 {{expected}} 個認證檔案中的 {{deleted}} 個。伺服器未能刪除其餘檔案，清單顯示剩餘的檔案。",
-    "delete_all_unverified": "已刪除 {{count}} 個檔案，但無法重新載入清單以確認剩餘的檔案。",
-    "delete_all_unverified_unknown": "已刪除檔案，但無法重新載入清單以確認剩餘的檔案。"
+    "refresh_failing_next": "下次嘗試 {{time}}"
   },
   "antigravity_subscription": {
     "plan_unknown": "未知",
@@ -696,14 +703,17 @@
     "credit_unlimited": "無限額",
     "reset_credits_label": "主動重置次數",
     "reset_credits_expiry_label": "主動重置過期時間（{{timezone}}）",
+    "reset_credit_select": "選擇重設券",
+    "reset_credit_hint": "將消耗所選重設券來重置「{{name}}」的 Codex 配額。到期時間為本地時間。",
+    "reset_credit_unavailable": "重設券已無法使用，請重新整理配額後再選擇。",
     "reset_credit_number": "第 {{index}} 次",
     "reset_credits_expiry_failed": "主動重置過期時間取得失敗：{{message}}",
     "reset_credits_invalid_payload": "主動重置過期時間回應格式無效",
     "reset_button": "重置配額",
     "reset_confirm_title": "重置 Codex 配額",
-    "reset_confirm_message": "將消耗 1 次主動重置次數來重置「{{name}}」的 Codex 配額。是否繼續？",
     "reset_confirm_button": "確認重置",
     "reset_not_confirmed": "沒確認重置是否成功。請先重新整理配額，再決定是否重試。",
+    "reset_refresh_failed": "配額已重置，但無法讀取最新點數。請重新整理配額，不要再次兌換。",
     "reset_cooldown_failed": "配額已重置，但冷卻沒清除。請到原連線的驗證檔案頁按「清除冷卻」，不要再次重置。",
     "reset_success": "已重置「{{name}}」的 Codex 配額",
     "reset_failed": "重置「{{name}}」的 Codex 配額失敗：{{message}}",
@@ -741,8 +751,7 @@
     "credit_overage_error_unsupported": "目前無法在此修改設定，請到 ChatGPT 設定中查看或修改。",
     "credit_overage_error_rate_limited": "請求過於頻繁，請稍後再試。",
     "credit_overage_error_failed": "無法更新此設定，請稍後再試。",
-    "credit_overage_error_unavailable": "此憑證目前無法修改該設定，請重新整理憑證資訊後再試。",
-    "reset_success_refresh_failed": "已重置「{{name}}」的 Codex 配額，但重新整理配額失敗：{{message}}"
+    "credit_overage_error_unavailable": "此憑證目前無法修改該設定，請重新整理憑證資訊後再試。"
   },
   "devin_quota": {
     "daily": "日限額",
@@ -798,6 +807,14 @@
     "weekly": "週限額",
     "unknown": "未知",
     "remaining": "剩餘 {{percent}}%"
+  },
+  "google_ultra_quota": {
+    "monthly": "每月共用額度",
+    "empty_title": "暫無 Google(SIWG) OAuth 驗證",
+    "empty_desc": "使用 Google(SIWG) OAuth 登入後即可查看配額。",
+    "idle": "查詢配額",
+    "loading": "正在載入配額…",
+    "load_failed": "配額取得失敗：{{message}}"
   },
   "plugin_quota": {
     "empty_title": "暫無插件憑證",
@@ -1036,6 +1053,16 @@
     "anthropic_oauth_status_error": "驗證失敗:",
     "anthropic_oauth_start_error": "啟動 Anthropic OAuth 失敗:",
     "anthropic_oauth_polling_error": "檢查驗證狀態失敗:",
+    "google_ultra_config_required": "使用 Google(SIWG) 登入前，請先設定用戶端 ID、密鑰及版本。",
+    "google_ultra_oauth_title": "Google(SIWG) OAuth",
+    "google_ultra_oauth_button": "開始 Google(SIWG) 登入",
+    "google_ultra_open_link": "開啟連結",
+    "google_ultra_copy_link": "複製連結",
+    "google_ultra_oauth_status_waiting": "等待驗證中…",
+    "google_ultra_oauth_status_success": "驗證成功",
+    "google_ultra_oauth_status_error": "驗證失敗:",
+    "google_ultra_oauth_start_error": "啟動 Google(SIWG) OAuth 失敗:",
+    "google_ultra_oauth_polling_error": "檢查驗證狀態失敗:",
     "antigravity_oauth_title": "Antigravity OAuth",
     "antigravity_oauth_button": "開始 Antigravity 登入",
     "antigravity_oauth_hint": "使用 Google 帳號登入。",
@@ -1151,6 +1178,8 @@
     "optional_step": "選填",
     "generating_link": "正在產生授權連結…",
     "waiting_background_hint": "關閉視窗不會中斷授權",
+    "config_required_title": "需要先設定 OAuth 用戶端",
+    "go_to_config": "前往設定",
     "restart_login": "重新開始",
     "login_proxy_toggle": "登入代理",
     "login_proxy_status_invalid": "無效",
@@ -1354,10 +1383,6 @@
           "label": "廣播驗證要求",
           "hint": "預設開啟。僅廣播中繼資料，不改變實際 API 身分驗證。"
         },
-        "discoveryAdvertiseManagement": {
-          "label": "廣播管理服務",
-          "hint": "預設關閉。僅廣播管理服務存在，不修改遠端存取權限。"
-        },
         "discoveryTitle": "區域網路探索",
         "discoveryHint": "需要支援多播的實體網卡及非回環監聽位址。Docker 通常需使用 host 網路；不保證服務可連線。"
       },
@@ -1371,6 +1396,11 @@
         "oauthHint": "本組供應商設定僅適用於 OAuth/驗證檔案憑證，不影響 API Key 憑證。",
         "claudeTitle": "Claude",
         "codexTitle": "Codex",
+        "googleUltraClientId": "用戶端 ID",
+        "googleUltraClientSecret": "用戶端密鑰",
+        "googleUltraClientVersion": "用戶端版本",
+        "googleUltraClientVersionHint": "隨 x-goog-api-client 與 User-Agent 請求標頭傳送的用戶端歸屬版本。",
+        "googleUltraHint": "三項都填寫並儲存後才會啟用；缺少任一項時，此供應商的登入與請求都無法使用。",
         "antigravityTitle": "Antigravity",
         "xaiTitle": "xAI",
         "liveRelayTitle": "Codex Live 媒體中繼",
@@ -1483,6 +1513,37 @@
         "codexLiveMediaRelayICEServers": {
           "label": "ICE 伺服器",
           "hint": "可選的 STUN/TURN 伺服器，URL 支援 stun:、stuns:、turn: 或 turns:。JSON 設定 API 不會傳回 TURN 憑證。請透過密碼欄位填寫憑證，勿將機密暴露在螢幕截圖或日誌中。"
+        },
+        "routingSessionAffinityRebindOn": {
+          "label": "工作階段重新綁定條件",
+          "hint": "僅在啟用工作階段親和性時生效。任何失敗（預設）：憑證的任何失敗都會把工作階段改綁到容錯移轉憑證。僅配額或驗證錯誤：暫時性錯誤只讓當前請求轉移，工作階段仍綁定原憑證；配額、驗證與模型錯誤才改綁。永不：已綁定的工作階段永不轉到其他憑證，直接回傳錯誤。",
+          "any": "任何失敗",
+          "quota": "僅配額或驗證錯誤",
+          "never": "永不"
+        },
+        "routingSessionAffinityRebindOnModels": {
+          "label": "永不重新綁定的模型",
+          "hint": "列出的模型一律依「永不」處理，不受重新綁定條件影響。比對時忽略大小寫與 (high) 這類思考後綴。僅在啟用工作階段親和性時生效。"
+        },
+        "maxRequestBodyBytes": {
+          "label": "請求本文上限（位元組）",
+          "hint": "服務接受的傳入請求本文最大位元組數。0、負數或留空表示不限制。"
+        },
+        "tlsHandshakeTimeoutSeconds": {
+          "label": "上游 TLS 交握逾時（秒）",
+          "hint": "僅限制內建上游 TLS 用戶端（用於 Claude Code 與 Codex/ChatGPT）的 TLS 交握。不影響建立連線、代理 CONNECT 以及已建立的串流。0、負數或留空表示關閉。"
+        },
+        "sendKeepaliveBeforeFt": {
+          "label": "首個 token 前傳送心跳",
+          "hint": "等待首個 token 時也傳送 SSE 心跳。僅當 Keepalive 秒數大於 0 時生效。"
+        },
+        "modelCatalogs": {
+          "title": "模型目錄來源",
+          "hint": "每個來源可填 http(s) URL，或後端主機上的絕對檔案路徑。留空則使用預設目錄。",
+          "general": "通用目錄",
+          "codex": "Codex 目錄",
+          "devin": "Devin 目錄",
+          "placeholder": "預設"
         }
       },
       "search": {
@@ -1745,6 +1806,7 @@
         "integer_range_0_65535": "請輸入 0 到 65535 之間的整數",
         "port_range": "請輸入 1 到 65535 之間的有效連接埠",
         "integer": "請輸入整數",
+        "unsafe_integer_use_source": "此整數超出視覺化編輯器可精確處理的範圍，請在 YAML 原始碼模式中編輯此設定。",
         "non_negative_integer": "請輸入非負整數",
         "integer_range_1_3600": "請輸入 1 到 3600 之間的整數",
         "payload_invalid_number": "請輸入有效數字",
@@ -1754,7 +1816,8 @@
         "payload_replace_invalid_positions": "請選擇該角色的所有訊息，或輸入非空的正整數位置清單，兩者不可同時指定。",
         "payload_replace_invalid_paths": "請至少輸入一個非空的 JSON 路徑。路徑不可與角色、all 或 positions 同時指定。",
         "payload_replace_invalid_models": "請至少新增一個模型，模型名稱不可為空，且條件必須有效。",
-        "payload_replace_invalid_replacements": "請至少新增一項有效替換。字面值來源文字不可為空；正規表示式使用 Go RE2。替換文字為空時會刪除符合的文字。"
+        "payload_replace_invalid_replacements": "請至少新增一項有效替換。字面值來源文字不可為空；正規表示式使用 Go RE2。替換文字為空時會刪除符合的文字。",
+        "invalid_catalog_source": "請輸入 http(s) URL 或絕對檔案路徑。"
       },
       "common": {
         "edit": "編輯",
@@ -1805,7 +1868,7 @@
     "search_empty_desc": "請嘗試其他檔案名稱或電子郵件，或清除搜尋。",
     "search_clear": "清除搜尋",
     "title": "配額管理",
-    "refresh_all_credentials": "重新整理全部配額",
+    "refresh_page_quotas": "重新整理本頁配額",
     "sort_label": "排序",
     "sort_default": "預設",
     "sort_soonest": "最快恢復優先",
@@ -1994,7 +2057,7 @@
     "strategy_weighted_round_robin_desc": "同層依權重比例分配請求。",
     "strategy_fill_first_desc": "同層先用滿一個憑證，不可用時再換下一個。",
     "affinity_label": "啟用會話親和性",
-    "affinity_desc": "同一會話的請求固定送往同一憑證，憑證不可用時自動轉移。",
+    "affinity_desc": "同一會話的請求固定送往同一憑證。失敗時是否把會話轉到其他憑證，取決於設定面板中的重新綁定條件。",
     "retry_label": "故障轉移",
     "request_retry": "重試輪數",
     "request_retry_desc": "首輪所有憑證都失敗後，再重試的輪數。",
@@ -2198,6 +2261,10 @@
     "models_catalog_refresh_failed": "模型目錄更新失敗",
     "title": "系統資訊",
     "about_title": "CLI Proxy API Management Center",
+    "models_search": "搜尋模型或別名",
+    "models_no_matches": "沒有符合的模型",
+    "other_models": "其他",
+    "copy_value": "複製 {{value}}",
     "models_title": "可用模型清單",
     "models_desc": "缺新模型時，先更新模型目錄，再重新整理清單。",
     "models_loading": "正在載入可用模型…",
@@ -2217,7 +2284,8 @@
     "clear_login_title": "本地登入資訊",
     "clear_login_desc": "清理本地儲存的登入資訊並登出。",
     "clear_login_button": "清理登入資訊",
-    "clear_login_confirm": "確認清理本地登入資訊並登出？"
+    "clear_login_confirm": "確認清理本地登入資訊並登出？",
+    "models_catalog_sources_link": "目錄來源"
   },
   "notification": {
     "trusted_proxies_restart_required": "可信任代理設定已儲存，重新啟動後端後生效。",
@@ -2436,6 +2504,7 @@
     },
     "providerNames": {
       "aiCodeMirror": "AIcodemirror",
+      "modelGo": "ModelGo",
       "meta": "Muse (Meta)",
       "gemini": "Gemini",
       "interactions": "Interactions API",
@@ -2768,6 +2837,7 @@
     "intro": "選擇一個 Codex 憑證。完成瀏覽器授權後，SIWC 會綁定到該憑證。",
     "target": "憑證",
     "active": "已啟用",
+    "invalid": "已失效",
     "bound": "已綁定 · 未啟用",
     "unbound": "未綁定",
     "expires": "到期 {{date}}",

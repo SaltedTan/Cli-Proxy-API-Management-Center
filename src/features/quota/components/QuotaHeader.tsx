@@ -8,14 +8,14 @@ export type QuotaHeaderProps = {
   loadedCount: number;
   refreshing: boolean;
   disableControls: boolean;
-  onRefreshAll: () => void;
+  onRefreshPage: () => void;
   /** 关闭时凭证名里的邮箱打码（截图 / 共享屏幕安全）。 */
   showEmails: boolean;
   onToggleEmails: () => void;
 };
 
 /**
- * 额度页头部：标题领衔 + ▍mono 遥测 meta 行 + 墨色药丸「刷新全部」。
+ * 额度页头部：标题领衔 + ▍mono 遥测 meta 行 + 墨色药丸「刷新本页额度」。
  * 与凭证库头部同语汇（无 eyebrow —— ▍游标挂在 meta 行开头）。
  * meta 行只报全量规模（凭证数 / 已加载数）；按状态的细分在 KPI 条里。
  *
@@ -28,7 +28,7 @@ export function QuotaHeader(props: QuotaHeaderProps) {
     loadedCount,
     refreshing,
     disableControls,
-    onRefreshAll,
+    onRefreshPage,
     showEmails,
     onToggleEmails,
   } = props;
@@ -71,11 +71,11 @@ export function QuotaHeader(props: QuotaHeaderProps) {
         <button
           type="button"
           className={styles.primaryAction}
-          onClick={onRefreshAll}
+          onClick={onRefreshPage}
           disabled={disableControls || refreshing}
         >
           <IconRefreshCw size={14} className={refreshing ? styles.spinning : undefined} />
-          {t('quota_management.refresh_all_credentials')}
+          {t('quota_management.refresh_page_quotas')}
         </button>
       </div>
     </header>
