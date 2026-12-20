@@ -2009,6 +2009,7 @@
     "summary_plus_units_hint": "Plus birimi cinsinden: {{scale}}",
     "summary_plus_units_segments_label": "{{count}} kimlik bilgisinde Plus 5 saatlik birim cinsinden {{capacity}} kapasiteden {{total}} kaldı",
     "summary_plus_units_weekly_segments_label": "{{count}} kimlik bilgisinde Plus haftalık birim cinsinden {{capacity}} kapasiteden {{total}} kaldı",
+    "summary_plus_units_monthly_segments_label": "{{count}} kimlik bilgisinde Plus aylık birim cinsinden {{capacity}} kapasiteden {{total}} kaldı",
     "summary_plus_units_assumed_one": "{{count}} Plus olarak sayıldı (plan bilinmiyor)",
     "summary_plus_units_assumed_other": "{{count}} Plus olarak sayıldı (plan bilinmiyor)"
   },

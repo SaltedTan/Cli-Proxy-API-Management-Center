@@ -1017,7 +1017,7 @@ describe('provider ledger extractors', () => {
         ['plus', 1, false],
         ['team', 1, false],
         ['prolite', 5, false],
-        ['self_serve_business_prolite', 5, false],
+        ['self_serve_business_prolite', 1, false],
         ['pro', 10, false],
         ['promax', 25, false],
         // Free, an unknown tier and a failed profile request count as one Plus, flagged.
@@ -1079,6 +1079,27 @@ describe('provider ledger extractors', () => {
       expect(partial.headline?.totalRemaining).toBe(2500);
       expect(partial.headline?.capacity).toBe(3500);
       expect(partial.headline?.segments).toEqual([80, 50]);
+    });
+
+    test('gates a credential out of the 5-hour pool when its weekly limit is exhausted', () => {
+      const pro500Exhausted = buildCodexLedger(
+        codexQuota('promax', [codexWindow('weekly', 100, 168), codexWindow('five-hour', 0, 5)]),
+        i18n.t
+      );
+      const plusHealthy = buildCodexLedger(
+        codexQuota('plus', [codexWindow('weekly', 50, 168), codexWindow('five-hour', 0, 5)]),
+        i18n.t
+      );
+      const summary = summarizeProvider([pro500Exhausted, plusHealthy], NOW);
+      expect(summary.headline?.id).toBe('weekly');
+      expect(summary.headline?.totalRemaining).toBe(50);
+      expect(summary.headline?.capacity).toBe(2600);
+
+      const session = summary.weighted.find((line) => line.id === 'five-hour');
+      expect(session?.capacity).toBe(2600);
+      expect(session?.totalRemaining).toBe(100);
+      expect(session?.segments).toEqual([0, 100]);
+      expect(session?.gated).toBe(1);
     });
 
     test('formats the scale beside a pooled Codex card', () => {

@@ -1997,6 +1997,7 @@
     "summary_plus_units_hint": "以 Plus 为单位：{{scale}}",
     "summary_plus_units_segments_label": "{{count}} 个凭证共剩余 {{total}}（总量 {{capacity}}），以 Plus 的 5 小时额度为单位",
     "summary_plus_units_weekly_segments_label": "{{count}} 个凭证共剩余 {{total}}（总量 {{capacity}}），以 Plus 的每周额度为单位",
+    "summary_plus_units_monthly_segments_label": "{{count}} 个凭证共剩余 {{total}}（总量 {{capacity}}），以 Plus 的每月额度为单位",
     "summary_plus_units_assumed_one": "{{count}} 个按 Plus 计（套餐未知）",
     "summary_plus_units_assumed_other": "{{count}} 个按 Plus 计（套餐未知）"
   },

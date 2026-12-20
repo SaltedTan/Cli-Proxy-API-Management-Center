@@ -1954,6 +1954,7 @@
     "summary_plus_units_hint": "Tính theo đơn vị Plus: {{scale}}",
     "summary_plus_units_segments_label": "Còn lại {{total}} / {{capacity}} trên {{count}} credential, tính theo giới hạn 5 giờ của Plus",
     "summary_plus_units_weekly_segments_label": "Còn lại {{total}} / {{capacity}} trên {{count}} credential, tính theo giới hạn hằng tuần của Plus",
+    "summary_plus_units_monthly_segments_label": "Còn lại {{total}} / {{capacity}} trên {{count}} credential, tính theo giới hạn hằng tháng của Plus",
     "summary_plus_units_assumed_one": "{{count}} credential được tính là Plus (không rõ gói)",
     "summary_plus_units_assumed_other": "{{count}} credential được tính là Plus (không rõ gói)"
   },

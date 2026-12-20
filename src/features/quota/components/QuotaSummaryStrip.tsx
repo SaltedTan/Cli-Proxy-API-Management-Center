@@ -47,7 +47,11 @@ import {
 import { approximateInstant } from '../laneModel';
 import type { PaceCounts } from '../paceModel';
 import { CLAUDE_SESSION_WINDOW_ID, formatClaudeProUnitsScale } from '../providers/claude/ledger';
-import { CODEX_SESSION_WINDOW_ID, formatCodexPlusUnitsScale } from '../providers/codex/ledger';
+import {
+  CODEX_MONTHLY_WINDOW_ID,
+  CODEX_SESSION_WINDOW_ID,
+  formatCodexPlusUnitsScale,
+} from '../providers/codex/ledger';
 import type { QuotaProviderType } from '../providers/types';
 import { QUOTA_PROGRESS_HIGH_THRESHOLD, QUOTA_PROGRESS_MEDIUM_THRESHOLD } from './QuotaMeter';
 import styles from './QuotaSummaryStrip.module.scss';
@@ -88,9 +92,21 @@ const segmentsLabel = (
     return t('quota_management.summary_segments_label', { total, capacity, count });
   }
   if (provider === 'codex') {
-    return line.id === CODEX_SESSION_WINDOW_ID
-      ? t('quota_management.summary_plus_units_segments_label', { total, capacity, count })
-      : t('quota_management.summary_plus_units_weekly_segments_label', { total, capacity, count });
+    if (line.id === CODEX_SESSION_WINDOW_ID) {
+      return t('quota_management.summary_plus_units_segments_label', { total, capacity, count });
+    }
+    if (line.id === CODEX_MONTHLY_WINDOW_ID) {
+      return t('quota_management.summary_plus_units_monthly_segments_label', {
+        total,
+        capacity,
+        count,
+      });
+    }
+    return t('quota_management.summary_plus_units_weekly_segments_label', {
+      total,
+      capacity,
+      count,
+    });
   }
   return line.id === CLAUDE_SESSION_WINDOW_ID
     ? t('quota_management.summary_pro_units_segments_label', { total, capacity, count })
@@ -334,8 +350,10 @@ function WeightedBlock({
   locale?: string;
 }) {
   const { t } = useTranslation();
+  const isSessionLead =
+    line === null || line.id === CLAUDE_SESSION_WINDOW_ID || line.id === CODEX_SESSION_WINDOW_ID;
   return (
-    <div className={`${styles.pool} ${styles.poolLead}`}>
+    <div className={isSessionLead ? `${styles.pool} ${styles.poolLead}` : styles.pool}>
       <div className={styles.headlineLabel}>{label}</div>
       <div className={styles.figure}>
         <span className={styles.total}>{formatPercent(line?.totalRemaining ?? null)}</span>

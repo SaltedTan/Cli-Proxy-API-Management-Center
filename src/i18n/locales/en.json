@@ -2009,6 +2009,7 @@
     "summary_plus_units_hint": "In Plus units: {{scale}}",
     "summary_plus_units_segments_label": "{{total}} of {{capacity}} remaining across {{count}} credentials, in Plus 5-hour units",
     "summary_plus_units_weekly_segments_label": "{{total}} of {{capacity}} remaining across {{count}} credentials, in Plus weekly units",
+    "summary_plus_units_monthly_segments_label": "{{total}} of {{capacity}} remaining across {{count}} credentials, in Plus monthly units",
     "summary_plus_units_assumed_one": "{{count}} counted as Plus (plan unknown)",
     "summary_plus_units_assumed_other": "{{count}} counted as Plus (plan unknown)"
   },

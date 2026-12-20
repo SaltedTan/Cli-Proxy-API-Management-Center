@@ -2033,6 +2033,7 @@
     "summary_plus_units_hint": "В единицах Plus: {{scale}}",
     "summary_plus_units_segments_label": "Осталось {{total}} из {{capacity}} на {{count}} учётных записях, в 5-часовых лимитах Plus",
     "summary_plus_units_weekly_segments_label": "Осталось {{total}} из {{capacity}} на {{count}} учётных записях, в недельных лимитах Plus",
+    "summary_plus_units_monthly_segments_label": "Осталось {{total}} из {{capacity}} на {{count}} учётных записях, в месячных лимитах Plus",
     "summary_plus_units_assumed_one": "{{count}} учётная запись учтена как Plus (план неизвестен)",
     "summary_plus_units_assumed_few": "{{count}} учётные записи учтены как Plus (план неизвестен)",
     "summary_plus_units_assumed_many": "{{count}} учётных записей учтены как Plus (план неизвестен)",

@@ -16,6 +16,8 @@ const CODEX_HEADLINE_ORDER = ['weekly', 'five-hour', 'monthly'] as const;
 
 /** Codex's 5-hour session window; the summary reads its pool in Plus 5-hour units. */
 export const CODEX_SESSION_WINDOW_ID = 'five-hour';
+/** Codex's monthly window (Team/Business); the summary reads its pool in Plus monthly units. */
+export const CODEX_MONTHLY_WINDOW_ID = 'monthly';
 
 /**
  * Account-wide windows, weighed in Plus units so a Pro 500 account pools as
@@ -24,13 +26,13 @@ export const CODEX_SESSION_WINDOW_ID = 'five-hour';
 const CODEX_WEIGHTED_WINDOW_IDS: ReadonlySet<string> = new Set([
   'weekly',
   CODEX_SESSION_WINDOW_ID,
-  'monthly',
+  CODEX_MONTHLY_WINDOW_ID,
 ]);
 
 /**
  * Each plan's allowance in Plus units (Plus = 1), so the summary pools mixed
  * plans proportionally: a Pro 200 account holds ten Plus allowances, a Pro 500
- * twenty-five. Keep in step with the backend's Codex plan tiers.
+ * twenty-five. Business Premium shares the Plus tier (see planTier.ts).
  */
 const codexPlusUnits = (planType: string | null | undefined): number | undefined => {
   const normalized = normalizePlanType(planType);
@@ -38,8 +40,13 @@ const codexPlusUnits = (planType: string | null | undefined): number | undefined
   if (PRO_MAX_CODEX_PLAN_TYPES.has(normalized)) return 25;
   if (normalized === PRO_CODEX_PLAN_TYPE) return 10;
   if (PRO_LITE_CODEX_PLAN_TYPES.has(normalized)) return 5;
-  if (normalized === BUSINESS_PREMIUM_CODEX_PLAN_TYPE) return 5;
-  if (normalized === 'plus' || normalized === 'team') return 1;
+  if (
+    normalized === 'plus' ||
+    normalized === 'team' ||
+    normalized === BUSINESS_PREMIUM_CODEX_PLAN_TYPE
+  ) {
+    return 1;
+  }
   return undefined;
 };
 
@@ -77,16 +84,19 @@ export function buildCodexLedger(quota: CodexQuotaState, t: TFunction): LedgerSn
   const weight = planWeight(quota.planType);
   return {
     plan: resolveCodexPlanLabel(t, quota.planType),
-    windows: orderLedgerWindows(quota.windows ?? [], CODEX_HEADLINE_ORDER).map((window) => ({
-      id: window.id,
-      label: window.labelKey
-        ? t(window.labelKey, window.labelParams as Record<string, string | number>)
-        : window.label,
-      remaining: remainingFromUsed(window.usedPercent),
-      resetAtMs: usableMs(window.resetAtMs),
-      resetLabel: window.resetLabel,
-      periodHours: window.periodHours ?? null,
-      ...(CODEX_WEIGHTED_WINDOW_IDS.has(window.id) ? weight : {}),
-    })),
+    windows: orderLedgerWindows(quota.windows ?? [], CODEX_HEADLINE_ORDER).map((window) => {
+      const accountWide = CODEX_WEIGHTED_WINDOW_IDS.has(window.id);
+      return {
+        id: window.id,
+        label: window.labelKey
+          ? t(window.labelKey, window.labelParams as Record<string, string | number>)
+          : window.label,
+        remaining: remainingFromUsed(window.usedPercent),
+        resetAtMs: usableMs(window.resetAtMs),
+        resetLabel: window.resetLabel,
+        periodHours: window.periodHours ?? null,
+        ...(accountWide ? { scope: 'account' as const, ...weight } : {}),
+      };
+    }),
   };
 }

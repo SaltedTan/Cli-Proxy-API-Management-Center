@@ -561,6 +561,19 @@ describe('QuotaSummaryStrip', () => {
       expect(markup).toContain('1 not loaded yet, not counted');
       expect(markup).not.toContain('counted as Pro');
     });
+
+    test('labels monthly Codex pools in Plus monthly units', () => {
+      const teamMonthly: CodexQuotaState = {
+        status: 'success',
+        planType: 'team',
+        windows: [codexWindow('monthly', 40, 720)],
+      };
+      const markup = render(teamMonthly);
+      expect(markup).toContain(
+        'aria-label="60% of 100% remaining across 1 credentials, in Plus monthly units"'
+      );
+      expect(markup).not.toContain('Plus weekly units');
+    });
   });
 
   test('counts credentials the proxy will not select on a line of their own', () => {
