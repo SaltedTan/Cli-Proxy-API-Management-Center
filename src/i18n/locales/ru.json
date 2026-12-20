@@ -2029,7 +2029,14 @@
     "summary_pro_units_not_loaded_one": "{{count}} учётная запись ещё не загружена и не учтена",
     "summary_pro_units_not_loaded_few": "{{count}} учётные записи ещё не загружены и не учтены",
     "summary_pro_units_not_loaded_many": "{{count}} учётных записей ещё не загружены и не учтены",
-    "summary_pro_units_not_loaded_other": "{{count}} учётной записи ещё не загружены и не учтены"
+    "summary_pro_units_not_loaded_other": "{{count}} учётной записи ещё не загружены и не учтены",
+    "summary_plus_units_hint": "В единицах Plus: {{scale}}",
+    "summary_plus_units_segments_label": "Осталось {{total}} из {{capacity}} на {{count}} учётных записях, в 5-часовых лимитах Plus",
+    "summary_plus_units_weekly_segments_label": "Осталось {{total}} из {{capacity}} на {{count}} учётных записях, в недельных лимитах Plus",
+    "summary_plus_units_assumed_one": "{{count}} учётная запись учтена как Plus (план неизвестен)",
+    "summary_plus_units_assumed_few": "{{count}} учётные записи учтены как Plus (план неизвестен)",
+    "summary_plus_units_assumed_many": "{{count}} учётных записей учтены как Plus (план неизвестен)",
+    "summary_plus_units_assumed_other": "{{count}} учётной записи учтены как Plus (план неизвестен)"
   },
   "routing": {
     "title": "Маршрутизация",

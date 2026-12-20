@@ -15,8 +15,14 @@ import i18n from '@/i18n';
 import { QuotaSummaryStrip } from '@/features/quota/components/QuotaSummaryStrip';
 import { summarizeProvider } from '@/features/quota/ledgerModel';
 import { buildClaudeLedger } from '@/features/quota/providers/claude/ledger';
+import { buildCodexLedger } from '@/features/quota/providers/codex/ledger';
 import { DAY_MS, HOUR_MS } from '@/utils/time/durations';
-import type { ClaudeQuotaState, ClaudeQuotaWindow } from '@/types';
+import type {
+  ClaudeQuotaState,
+  ClaudeQuotaWindow,
+  CodexQuotaState,
+  CodexQuotaWindow,
+} from '@/types';
 import en from '@/i18n/locales/en.json';
 import zhCN from '@/i18n/locales/zh-CN.json';
 import zhTW from '@/i18n/locales/zh-TW.json';
@@ -484,6 +490,76 @@ describe('QuotaSummaryStrip', () => {
         expect(other).not.toContain('In Pro units');
         expect(other).not.toContain('not counted');
       }
+    });
+  });
+
+  describe('Codex Plus-unit pools', () => {
+    const codexWindow = (
+      id: string,
+      usedPercent: number,
+      periodHours: number
+    ): CodexQuotaWindow => ({
+      id,
+      label: id,
+      usedPercent,
+      resetLabel: '-',
+      resetAtMs: NOW + DAY_MS,
+      periodHours,
+    });
+    const codex = (
+      planType: string | null,
+      weeklyUsed: number,
+      sessionUsed = 0
+    ): CodexQuotaState => ({
+      status: 'success',
+      planType,
+      windows: [codexWindow('weekly', weeklyUsed, 168), codexWindow('five-hour', sessionUsed, 5)],
+    });
+    const render = (...quotas: (CodexQuotaState | null)[]) =>
+      renderToStaticMarkup(
+        createElement(QuotaSummaryStrip, {
+          groups: [
+            {
+              provider: 'codex',
+              summary: summarizeProvider(
+                quotas.map((quota) => (quota ? buildCodexLedger(quota, i18n.t) : null)),
+                NOW
+              ),
+            },
+          ],
+          resolvedTheme: 'dark',
+          now: NOW,
+        })
+      );
+
+    test('pools account windows in Plus units, each credential as wide as its share', () => {
+      // Pro 500 at 80% left + Pro 200 at 50% left = 2000 + 500 of 2500 + 1000.
+      const markup = render(codex('promax', 20), codex('pro', 50));
+      expect(markup).toContain('2500%');
+      expect(markup).toContain('of 3500%');
+      expect(markup).toContain(
+        'In Plus units: Plus 100% · Team 100% · Pro 100 500% · Pro 200 1000% · Pro 500 2500%'
+      );
+      expect(markup).toContain(
+        'aria-label="2500% of 3500% remaining across 2 credentials, in Plus weekly units"'
+      );
+      expect(markup).toContain('style="flex-grow:25"');
+      expect(markup).toContain('style="flex-grow:10"');
+      // Claude's Pro-unit wording never leaks into a Codex card.
+      expect(markup).not.toContain('In Pro units');
+      expect(markup).not.toContain('Pro 5-hour units');
+      expect(markup).not.toContain('Pro weekly units');
+    });
+
+    test('counts an unsized plan as Plus and says so', () => {
+      const markup = render(codex('free', 20), codex(null, 50), null);
+      // 80 + 50 of 100 + 100; the unloaded credential is left out of the pool.
+      expect(markup).toContain('130%');
+      expect(markup).toContain('of 200%');
+      expect(markup).toContain('2 counted as Plus (plan unknown)');
+      expect(markup).toContain('across 2 credentials, in Plus weekly units');
+      expect(markup).toContain('1 not loaded yet, not counted');
+      expect(markup).not.toContain('counted as Pro');
     });
   });
 

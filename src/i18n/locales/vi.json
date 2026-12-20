@@ -1950,7 +1950,12 @@
     "summary_pro_units_gated_one": "{{count}} credential đã dùng hết giới hạn 7 ngày, được tính là trống cho đến khi đặt lại",
     "summary_pro_units_gated_other": "{{count}} credential đã dùng hết giới hạn 7 ngày, được tính là trống cho đến khi đặt lại",
     "summary_pro_units_not_loaded_one": "{{count}} credential chưa tải, chưa được tính",
-    "summary_pro_units_not_loaded_other": "{{count}} credential chưa tải, chưa được tính"
+    "summary_pro_units_not_loaded_other": "{{count}} credential chưa tải, chưa được tính",
+    "summary_plus_units_hint": "Tính theo đơn vị Plus: {{scale}}",
+    "summary_plus_units_segments_label": "Còn lại {{total}} / {{capacity}} trên {{count}} credential, tính theo giới hạn 5 giờ của Plus",
+    "summary_plus_units_weekly_segments_label": "Còn lại {{total}} / {{capacity}} trên {{count}} credential, tính theo giới hạn hằng tuần của Plus",
+    "summary_plus_units_assumed_one": "{{count}} credential được tính là Plus (không rõ gói)",
+    "summary_plus_units_assumed_other": "{{count}} credential được tính là Plus (không rõ gói)"
   },
   "routing": {
     "title": "Định tuyến",

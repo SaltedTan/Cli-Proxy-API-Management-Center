@@ -47,6 +47,7 @@ import {
 import { approximateInstant } from '../laneModel';
 import type { PaceCounts } from '../paceModel';
 import { CLAUDE_SESSION_WINDOW_ID, formatClaudeProUnitsScale } from '../providers/claude/ledger';
+import { CODEX_SESSION_WINDOW_ID, formatCodexPlusUnitsScale } from '../providers/codex/ledger';
 import type { QuotaProviderType } from '../providers/types';
 import { QUOTA_PROGRESS_HIGH_THRESHOLD, QUOTA_PROGRESS_MEDIUM_THRESHOLD } from './QuotaMeter';
 import styles from './QuotaSummaryStrip.module.scss';
@@ -75,11 +76,21 @@ const levelClass = (remaining: number) =>
       : styles.segmentLow;
 
 /** The segments' accessible name; a weighted pool says which unit it counts in. */
-const segmentsLabel = (t: TFunction, line: ProviderSummaryLine | null, count: number) => {
+const segmentsLabel = (
+  t: TFunction,
+  provider: QuotaProviderType,
+  line: ProviderSummaryLine | null,
+  count: number
+) => {
   const total = formatPercent(line?.totalRemaining ?? null);
   const capacity = `${line?.capacity ?? count * 100}%`;
   if (!line?.weighting) {
     return t('quota_management.summary_segments_label', { total, capacity, count });
+  }
+  if (provider === 'codex') {
+    return line.id === CODEX_SESSION_WINDOW_ID
+      ? t('quota_management.summary_plus_units_segments_label', { total, capacity, count })
+      : t('quota_management.summary_plus_units_weekly_segments_label', { total, capacity, count });
   }
   return line.id === CLAUDE_SESSION_WINDOW_ID
     ? t('quota_management.summary_pro_units_segments_label', { total, capacity, count })
@@ -179,9 +190,11 @@ function SummaryCell({
           <Segments
             segments={segments}
             weights={headline?.weighting?.weights}
-            label={segmentsLabel(t, headline, segments.length)}
+            label={segmentsLabel(t, provider, headline, segments.length)}
           />
-          {headline?.weighting && <WeightingNotes line={headline} notLoaded={notLoaded} />}
+          {headline?.weighting && (
+            <WeightingNotes provider={provider} line={headline} notLoaded={notLoaded} />
+          )}
 
           {(group.unavailable ?? 0) > 0 && (
             <div className={styles.unavailable}>
@@ -200,6 +213,7 @@ function SummaryCell({
         {summary.weighted.map((line) => (
           <WeightedBlock
             key={line.id}
+            provider={provider}
             label={line.label}
             line={line}
             notLoaded={notLoaded}
@@ -209,6 +223,7 @@ function SummaryCell({
         ))}
         {sessionPending && (
           <WeightedBlock
+            provider={provider}
             label={t('claude_quota.five_hour')}
             line={null}
             notLoaded={notLoaded}
@@ -220,6 +235,7 @@ function SummaryCell({
         {summary.models.map((model) => (
           <ModelBlock
             key={model.line.id}
+            provider={provider}
             model={model}
             notLoaded={notLoaded}
             locale={i18n.resolvedLanguage}
@@ -296,18 +312,21 @@ function Segments({
 
 /**
  * A pool counted in weighted units rather than 100% per credential: Claude's
- * 5-hour limit in Pro sessions, so a Max 20x account holds twenty times what a
- * Pro one does. Always in view — no other line on the strip implies it. With
- * no line yet (nothing that reports it has loaded), it is a placeholder: an
- * unknown figure over an empty track.
+ * 5-hour limit in Pro sessions, or Codex's account windows in Plus units, so a
+ * Max 20x / Pro 500 account holds twenty or twenty-five times what a Pro / Plus
+ * one does. Always in view — no other line on the strip implies it. With no line
+ * yet (nothing that reports it has loaded), it is a placeholder: an unknown
+ * figure over an empty track.
  */
 function WeightedBlock({
+  provider,
   label,
   line,
   notLoaded,
   now,
   locale,
 }: {
+  provider: QuotaProviderType;
   label: string;
   line: ProviderSummaryLine | null;
   notLoaded: number;
@@ -330,7 +349,7 @@ function WeightedBlock({
         <Segments
           segments={line.segments}
           weights={line.weighting?.weights}
-          label={segmentsLabel(t, line, line.segments.length)}
+          label={segmentsLabel(t, provider, line, line.segments.length)}
         />
       ) : (
         <div className={styles.segments} aria-hidden="true">
@@ -338,25 +357,42 @@ function WeightedBlock({
         </div>
       )}
       {line?.nextResetMs != null && <ResetLine atMs={line.nextResetMs} now={now} locale={locale} />}
-      <WeightingNotes line={line} notLoaded={notLoaded} />
+      <WeightingNotes provider={provider} line={line} notLoaded={notLoaded} />
     </div>
   );
 }
 
 /**
- * The unit a weighted pool counts in; how many credentials it counts as empty
- * because their 7-day limit is used up, and how many it had to guess a weight
- * for; and how many it leaves out until they load. With no line yet, it is the
- * 5-hour pool's placeholder.
+ * The unit a weighted pool counts in — Pro for Claude, Plus for Codex; how many
+ * credentials it counts as empty because their 7-day limit is used up, and how
+ * many it had to guess a weight for; and how many it leaves out until they load.
+ * With no line yet, it is the session pool's placeholder.
  */
 function WeightingNotes({
+  provider,
   line,
   notLoaded,
 }: {
+  provider: QuotaProviderType;
   line: ProviderSummaryLine | null;
   notLoaded: number;
 }) {
   const { t } = useTranslation();
+  if (provider === 'codex') {
+    return (
+      <>
+        <div className={styles.weightScale}>
+          {t('quota_management.summary_plus_units_hint', { scale: formatCodexPlusUnitsScale(t) })}
+        </div>
+        <CountNote textKey="quota_management.summary_pro_units_gated" count={line?.gated ?? 0} />
+        <CountNote
+          textKey="quota_management.summary_plus_units_assumed"
+          count={line?.weighting?.assumed ?? 0}
+        />
+        <CountNote textKey="quota_management.summary_pro_units_not_loaded" count={notLoaded} />
+      </>
+    );
+  }
   const scale = formatClaudeProUnitsScale(t, line?.id ?? CLAUDE_SESSION_WINDOW_ID);
   return (
     <>
@@ -394,10 +430,12 @@ function CountNote({ textKey, count }: { textKey: string; count: number }) {
  * (Claude's Fable, in Pro weeks) carries the notes of the other weighted pools.
  */
 function ModelBlock({
+  provider,
   model,
   notLoaded,
   locale,
 }: {
+  provider: QuotaProviderType;
   model: ProviderModelSummary;
   notLoaded: number;
   locale?: string;
@@ -439,10 +477,10 @@ function ModelBlock({
       <Segments
         segments={line.segments}
         weights={line.weighting?.weights}
-        label={segmentsLabel(t, line, line.segments.length)}
+        label={segmentsLabel(t, provider, line, line.segments.length)}
       />
       {line.weighting ? (
-        <WeightingNotes line={line} notLoaded={notLoaded} />
+        <WeightingNotes provider={provider} line={line} notLoaded={notLoaded} />
       ) : (
         <CountNote textKey="quota_management.summary_pro_units_gated" count={line.gated ?? 0} />
       )}

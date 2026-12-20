@@ -2005,7 +2005,12 @@
     "summary_pro_units_gated_one": "{{count}} tanesi 7 günlük sınırını tüketti, sıfırlanana kadar boş sayılıyor",
     "summary_pro_units_gated_other": "{{count}} tanesi 7 günlük sınırını tüketti, sıfırlanana kadar boş sayılıyor",
     "summary_pro_units_not_loaded_one": "{{count}} henüz yüklenmedi, sayılmadı",
-    "summary_pro_units_not_loaded_other": "{{count}} henüz yüklenmedi, sayılmadı"
+    "summary_pro_units_not_loaded_other": "{{count}} henüz yüklenmedi, sayılmadı",
+    "summary_plus_units_hint": "Plus birimi cinsinden: {{scale}}",
+    "summary_plus_units_segments_label": "{{count}} kimlik bilgisinde Plus 5 saatlik birim cinsinden {{capacity}} kapasiteden {{total}} kaldı",
+    "summary_plus_units_weekly_segments_label": "{{count}} kimlik bilgisinde Plus haftalık birim cinsinden {{capacity}} kapasiteden {{total}} kaldı",
+    "summary_plus_units_assumed_one": "{{count}} Plus olarak sayıldı (plan bilinmiyor)",
+    "summary_plus_units_assumed_other": "{{count}} Plus olarak sayıldı (plan bilinmiyor)"
   },
   "routing": {
     "title": "Yönlendirme",

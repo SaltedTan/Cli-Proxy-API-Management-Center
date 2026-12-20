@@ -14,7 +14,10 @@ import {
   type LedgerWindow,
 } from '@/features/quota/ledgerModel';
 import { buildClaudeLedger } from '@/features/quota/providers/claude/ledger';
-import { buildCodexLedger } from '@/features/quota/providers/codex/ledger';
+import {
+  buildCodexLedger,
+  formatCodexPlusUnitsScale,
+} from '@/features/quota/providers/codex/ledger';
 import { buildXaiLedger } from '@/features/quota/providers/xai/ledger';
 import { buildAntigravityLedger } from '@/features/quota/providers/antigravity/ledger';
 import { QUOTA_ADAPTERS } from '@/features/quota/providers';
@@ -988,6 +991,101 @@ describe('provider ledger extractors', () => {
       ['weekly', 17],
       ['five-hour', 90],
     ]);
+  });
+
+  describe('Codex Plus-unit weights', () => {
+    const codexWindow = (
+      id: string,
+      usedPercent: number,
+      periodHours: number | null = 168
+    ): CodexQuotaState['windows'][number] => ({
+      id,
+      label: id,
+      usedPercent,
+      resetLabel: '-',
+      resetAtMs: NOW + DAY_MS,
+      periodHours,
+    });
+
+    const codexQuota = (
+      planType: string | null,
+      windows: CodexQuotaState['windows'] = [codexWindow('weekly', 0)]
+    ): CodexQuotaState => ({ status: 'success', planType, windows });
+
+    test('weights each account window by plan, counting unsized plans as Plus', () => {
+      const cases: [string | null, number, boolean][] = [
+        ['plus', 1, false],
+        ['team', 1, false],
+        ['prolite', 5, false],
+        ['self_serve_business_prolite', 5, false],
+        ['pro', 10, false],
+        ['promax', 25, false],
+        // Free, an unknown tier and a failed profile request count as one Plus, flagged.
+        ['free', 1, true],
+        ['unknown-plan', 1, true],
+        [null, 1, true],
+      ];
+      for (const [planType, weight, assumed] of cases) {
+        const ledger = buildCodexLedger(
+          codexQuota(planType, [
+            codexWindow('weekly', 20, 168),
+            codexWindow('five-hour', 20, 5),
+            codexWindow('monthly', 20, 720),
+          ]),
+          i18n.t
+        );
+        expect(ledger.windows.map((window) => window.id)).toEqual([
+          'weekly',
+          'five-hour',
+          'monthly',
+        ]);
+        for (const window of ledger.windows) {
+          expect(window.weight).toBe(weight);
+          expect(window.weightAssumed === true).toBe(assumed);
+        }
+      }
+    });
+
+    test('leaves code-review and model-scoped windows unweighted', () => {
+      const ledger = buildCodexLedger(
+        codexQuota('promax', [
+          codexWindow('weekly', 10),
+          codexWindow('code-review-weekly', 10),
+          codexWindow('gpt-5-3-codex-spark-weekly-0', 10),
+        ]),
+        i18n.t
+      );
+      const byId = Object.fromEntries(ledger.windows.map((window) => [window.id, window]));
+      expect(byId.weekly.weight).toBe(25);
+      expect('weight' in byId['code-review-weekly']).toBe(false);
+      expect('weight' in byId['gpt-5-3-codex-spark-weekly-0']).toBe(false);
+    });
+
+    test('pools a Pro 500 and a Pro 200 in Plus units', () => {
+      const pro500 = (usedPercent: number) =>
+        buildCodexLedger(codexQuota('promax', [codexWindow('weekly', usedPercent)]), i18n.t);
+      const pro200 = (usedPercent: number) =>
+        buildCodexLedger(codexQuota('pro', [codexWindow('weekly', usedPercent)]), i18n.t);
+
+      const full = summarizeProvider([pro500(0), pro200(0)], NOW);
+      expect(full.headline?.id).toBe('weekly');
+      expect(full.headline?.capacity).toBe(3500);
+      expect(full.headline?.totalRemaining).toBe(3500);
+      expect(full.headline?.weighting).toEqual({ weights: [25, 10], assumed: 0 });
+      expect(full.headline?.segments).toEqual([100, 100]);
+
+      // Pro 500 at 80% left + Pro 200 at 50% left = 2000 + 500 of 2500 + 1000.
+      const partial = summarizeProvider([pro500(20), pro200(50)], NOW);
+      expect(partial.headline?.totalRemaining).toBe(2500);
+      expect(partial.headline?.capacity).toBe(3500);
+      expect(partial.headline?.segments).toEqual([80, 50]);
+    });
+
+    test('formats the scale beside a pooled Codex card', () => {
+      expect(formatCodexPlusUnitsScale(i18n.t)).toBe(
+        'Plus 100% · Team 100% · Pro 100 500% · Pro 200 1000% · Pro 500 2500%'
+      );
+    });
   });
 
   const billing = (overrides: Partial<XaiBillingSummary>): XaiBillingSummary => ({
