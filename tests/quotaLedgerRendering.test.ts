@@ -674,6 +674,14 @@ describe('ledger source contracts', () => {
     expect(ledger).not.toContain("from '../pace'");
   });
 
+  test('a window cell prints its reset instant whatever its pace', () => {
+    // The countdown truncates to whole hours, so an over-pace window needs the instant too.
+    expect(ledger).toContain('const showAbsolute = Boolean(absolute && reset?.relative);');
+    expect(ledger).toContain(
+      '{showAbsolute && <span className={styles.resetAbsolute}>{absolute}</span>}'
+    );
+  });
+
   test('model lanes are a labelled list of words under the meters', () => {
     expect(ledger).toContain('buildQuotaLanes(snapshot, now)');
     expect(ledger).toContain('<LaneStrip lanes={lanes} columns={laneColumns} now={now} />');

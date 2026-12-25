@@ -71,7 +71,7 @@ import {
 } from '../ledgerModel';
 import { isQuotaRefreshDisabled, type QuotaFileEntry } from '../logic';
 import { maskEmailsInText } from '../maskEmail';
-import { computeWindowPace, isRunningShort } from '../paceModel';
+import { computeWindowPace } from '../paceModel';
 import { QUOTA_ADAPTERS, type QuotaCardState } from '../providers';
 import type { QuotaProviderType } from '../providers/types';
 import { bindPaceClasses, bindQuotaClasses } from '../types';
@@ -463,9 +463,8 @@ function WindowCell({
   const absolute = pending
     ? formatInstantWeekday(window.resetAtMs as number, locale)
     : (reset?.absolute ?? null);
-  // A window heading for an early stop spends the line on when it runs dry; its
-  // reset instant stays on the countdown's tooltip.
-  const showAbsolute = Boolean(absolute && reset?.relative) && !(!usedUp && isRunningShort(pace));
+  // Shown at every pace: the countdown truncates to whole hours, so it cannot stand in for this.
+  const showAbsolute = Boolean(absolute && reset?.relative);
 
   return (
     <div className={usedUp ? `${styles.cell} ${styles.cellUsedUp}` : styles.cell}>

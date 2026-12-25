@@ -308,9 +308,11 @@
 
 .cellFoot {
   display: flex;
+  /* 判词与重置时刻放不下一行时，时刻折到下一行，而不是挤断判词 */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 1px 10px;
   min-width: 0;
   min-height: 17px;
 }
@@ -331,6 +333,7 @@
 
 .resetAbsolute {
   flex: none;
+  margin-left: auto;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--text-tertiary);
