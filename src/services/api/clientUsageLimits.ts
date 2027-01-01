@@ -5,7 +5,7 @@
  */
 import { apiClient } from './client';
 import { getConfigValue, guardConfigConnection, isMissingConfigValue } from './configValue';
-import { clientKeyId, trimSpaceLikeGo } from '@/utils/clientKeyId';
+import { clientKeyEntryMatches } from '@/utils/clientKeyId';
 import { isRecord } from '@/utils/helpers';
 
 const PATH = '/config/access/api-key-limits';
@@ -29,16 +29,6 @@ const readRawLimits = async (): Promise<Record<string, unknown>> => {
 };
 
 /**
- * Whether a configured entry, by id or by full key, applies to `keyId`. Keys are trimmed
- * the way the backend trims them (Go's strings.TrimSpace, not String.prototype.trim)
- * so the match agrees with the ids the usage report shows.
- */
-const resolvesTo = (entryKey: string, keyId: string): boolean => {
-  const trimmed = trimSpaceLikeGo(entryKey);
-  return trimmed === keyId || clientKeyId(trimmed) === keyId;
-};
-
-/**
  * Replaces every entry for `id` and writes the whole map back. Entries for other keys
  * are written exactly as read, zero values and untrimmed keys included, so a save never
  * alters another operator's configuration. `assertConnection` was captured when the save
@@ -54,7 +44,7 @@ const writeLimit = async (
   assertConnection();
   const raw = await readRawLimits();
   assertConnection();
-  const entries = Object.entries(raw).filter(([entryKey]) => !resolvesTo(entryKey, id));
+  const entries = Object.entries(raw).filter(([entryKey]) => !clientKeyEntryMatches(entryKey, id));
   if (onlyIfConfigured && entries.length === Object.keys(raw).length) return;
   const limit = normalizeClientUsageLimit(value);
   if (limit !== null) entries.push([id, limit]);

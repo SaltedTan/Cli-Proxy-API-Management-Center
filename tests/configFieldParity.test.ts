@@ -165,6 +165,17 @@ describe('value-key coverage (index ↔ VisualConfigValues)', () => {
   });
 });
 
+test('client key names belong to the API keys field and are searchable by YAML path', () => {
+  expect(FIELD_VALUE_KEYS.apiKeys).toEqual([
+    'apiKeysText',
+    'apiKeyNames',
+    'clearedApiKeyNameFingerprints',
+  ]);
+  expect(
+    searchConfigFields('access.api-key-names', () => '').map((entry) => entry.fieldId)
+  ).toEqual(['apiKeys']);
+});
+
 describe('JSX anchor parity (source scan)', () => {
   test('every index entry is rendered by exactly the section JSX, and vice versa', () => {
     const componentsDir = join(import.meta.dir, '../src/features/config/components');

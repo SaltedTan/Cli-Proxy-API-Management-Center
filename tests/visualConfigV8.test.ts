@@ -11,6 +11,7 @@ import {
 } from '../src/hooks/useVisualConfig';
 import { buildConfigPatch } from '../src/services/api/configPatch';
 import { runVisualConfig } from './helpers/visualConfig';
+import { clientKeyId } from '../src/utils/clientKeyId';
 
 const fixture = readFileSync(new URL('./fixtures/visualConfig-v8.yaml', import.meta.url), 'utf8');
 
@@ -333,6 +334,133 @@ routing:
     expect(readCommercialModeFromYaml('commercial-mode: true')).toBe(false);
     expect(readCommercialModeFromYaml('server: null')).toBe(false);
     expect(readCommercialModeFromYaml('server: [')).toBe(false);
+  });
+});
+
+describe('client API key names (access.api-key-names)', () => {
+  const id = clientKeyId;
+  const before = [
+    'access:',
+    '  api-keys: [ fixture-a, fixture-b ]',
+    '  # Device names',
+    '  api-key-names:',
+    '    fixture-a: "Laptop" # desk',
+    `    ${id('fixture-b')}: 'Phone' # pocket`,
+    '  future-setting: keep',
+    'api-keys: { codex: [ { name: fixture-group } ] }',
+    '',
+  ].join('\n');
+  const apply = (patch: Partial<VisualConfigValues>, latest = before) =>
+    runVisualConfig(before, [patch]).applyVisualChangesToYaml(latest);
+
+  test('reads full-key and key-id entries', () => {
+    expect(runVisualConfig(before).visualValues.apiKeyNames).toEqual({
+      'fixture-a': 'Laptop',
+      [id('fixture-b')]: 'Phone',
+    });
+    for (const yaml of ['access: {}', 'access: {api-key-names: null}', 'api-key-names: {a: b}']) {
+      expect(runVisualConfig(yaml).visualValues.apiKeyNames).toEqual({});
+    }
+  });
+
+  test('reads Go scalar spellings and trims client keys with Go whitespace rules', () => {
+    const yaml =
+      'access: {api-keys: [001, "a\\u0085", "\\uFEFFb"], api-key-names: {001: FALSE, a: 001, b: , c: null}}';
+    const config = runVisualConfig(yaml);
+    expect(config.visualValues.apiKeysText).toBe('001\na\n\uFEFFb');
+    expect(config.visualValues.apiKeyNames).toEqual({ '001': 'FALSE', a: '001' });
+    const result = runVisualConfig(yaml, [{ apiKeyNames: { a: '001' } }]).applyVisualChangesToYaml(
+      yaml
+    );
+    expect(result).not.toContain('001: FALSE');
+  });
+
+  test('a local-only clear is discardable and never appears in the server patch', () => {
+    const draft = runVisualConfig(before, [{ clearedApiKeyNameFingerprints: ['pending'] }]);
+    expect([...draft.visualDirtyFields]).toEqual(['apiKeyNames']);
+    expect(buildConfigPatch(before, draft.applyVisualChangesToYaml(before))).toEqual({
+      patch: {},
+      deletions: [],
+    });
+    expect(runVisualConfig(before).visualValues.clearedApiKeyNameFingerprints).toEqual([]);
+  });
+
+  test('tracks dirtiness by content', () => {
+    const same = { [id('fixture-b')]: 'Phone', 'fixture-a': 'Laptop' };
+    const changed = { apiKeyNames: { 'fixture-a': 'Laptop' } };
+    expect(runVisualConfig(before, [{ apiKeyNames: same }]).visualDirty).toBe(false);
+    expect([...runVisualConfig(before, [changed]).visualDirtyFields]).toEqual(['apiKeyNames']);
+    expect(runVisualConfig(before, [changed, { apiKeyNames: same }]).visualDirty).toBe(false);
+  });
+
+  test('other edits leave the names untouched, even unusual ones', () => {
+    const odd = before.replace("'Phone'", '42');
+    const output = runVisualConfig(odd, [{ debug: true }]).applyVisualChangesToYaml(odd);
+    expect(output).toContain('fixture-a: "Laptop" # desk');
+    expect(output).toContain(`${id('fixture-b')}: 42 # pocket`);
+  });
+
+  test('a rename replaces the full-key entry in place and keeps the other lines', () => {
+    expect(
+      apply({ apiKeyNames: { [id('fixture-a')]: 'Desktop', [id('fixture-b')]: 'Phone' } })
+    ).toBe(before.replace('fixture-a: "Laptop"', `${id('fixture-a')}: "Desktop"`));
+  });
+
+  test('removing every name prunes the map but not its siblings or upstream keys', () => {
+    const { access, ...rest } = parseYaml(apply({ apiKeyNames: {} }));
+    expect(access).toEqual({ 'api-keys': ['fixture-a', 'fixture-b'], 'future-setting': 'keep' });
+    expect(rest).toEqual({ 'api-keys': { codex: [{ name: 'fixture-group' }] } });
+
+    const namesOnly = 'access:\n  api-key-names: {fixture-a: Laptop}\nserver: {port: 1}\n';
+    const pruned = runVisualConfig(namesOnly, [{ apiKeyNames: {} }]);
+    expect(parseYaml(pruned.applyVisualChangesToYaml(namesOnly))).toEqual({ server: { port: 1 } });
+  });
+
+  test('applies only the edited entries to a newer server document', () => {
+    const latest = before
+      .replace("'Phone'", "'Renamed elsewhere'")
+      .replace('  future-setting', `    ${id('fixture-c')}: Added elsewhere\n  future-setting`);
+    const output = apply(
+      { apiKeyNames: { [id('fixture-a')]: 'Desktop', [id('fixture-b')]: 'Phone' } },
+      latest
+    );
+    expect(parseYaml(output).access['api-key-names']).toEqual({
+      [id('fixture-a')]: 'Desktop',
+      [id('fixture-b')]: 'Renamed elsewhere',
+      [id('fixture-c')]: 'Added elsewhere',
+    });
+  });
+
+  test('a key deletion cannot undo another operator’s addition to the key list', () => {
+    const latest = before.replace('fixture-a, fixture-b', 'fixture-a, fixture-b, fixture-c');
+    expect(() =>
+      apply({ apiKeysText: 'fixture-b', apiKeyNames: { [id('fixture-b')]: 'Phone' } }, latest)
+    ).toThrow('access.api-keys');
+  });
+
+  test('a 16-digit raw key still clears a name moved to its id by another editor', () => {
+    const key = 'abcdef0123456789';
+    const yaml = `access: {api-keys: [${key}], api-key-names: {${key}: Old}}`;
+    const latest = yaml.replace(`${key}: Old`, `${id(key)}: Updated`);
+    const draft = runVisualConfig(yaml, [{ apiKeyNames: {} }]);
+    expect(parseYaml(draft.applyVisualChangesToYaml(latest)).access).toEqual({ 'api-keys': [key] });
+  });
+
+  test('creates the map when the file has none', () => {
+    for (const yaml of ['server: {port: 1}\n', 'access:\n', 'access: {api-key-names: }\n']) {
+      const names = { [id('fixture-a')]: '123' };
+      const output = runVisualConfig(yaml, [{ apiKeyNames: names }]).applyVisualChangesToYaml(yaml);
+      expect(parseYaml(output).access).toEqual({ 'api-key-names': names });
+    }
+  });
+
+  test('handles an entry keyed by an alias to a listed key that is replaced', () => {
+    const aliased = 'access:\n  api-keys: [&k fixture-a]\n  api-key-names: {*k : Laptop}\n';
+    const names = { [id('fixture-new')]: 'Laptop' };
+    const config = runVisualConfig(aliased, [{ apiKeysText: 'fixture-new', apiKeyNames: names }]);
+    expect(parseYaml(config.applyVisualChangesToYaml(aliased))).toEqual({
+      access: { 'api-keys': ['fixture-new'], 'api-key-names': names },
+    });
   });
 });
 

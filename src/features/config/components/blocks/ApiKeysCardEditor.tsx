@@ -5,9 +5,17 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { FieldLabel } from '@/components/ui/FieldLabel';
 import { useAuthStore, useNotificationStore } from '@/stores';
-import { apiKeyNameFingerprint, readApiKeyNames, saveApiKeyName } from '../../apiKeyNames';
+import {
+  apiKeyNameFingerprint,
+  applyApiKeyEdit,
+  readApiKeyNames,
+  removeApiKeyAt,
+  resolveServerApiKeyName,
+  type ApiKeysDraft,
+} from '../../apiKeyNames';
+import { trimSpaceLikeGo } from '@/utils/clientKeyId';
 import { copyToClipboard } from '@/utils/clipboard';
-import { makeClientId } from '@/types/visualConfig';
+import { makeClientId, type VisualConfigValues } from '@/types/visualConfig';
 import { generateSecureApiKey } from '@/utils/apiKey';
 import { maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
@@ -16,8 +24,14 @@ import styles from './Blocks.module.scss';
 
 interface ApiKeysCardEditorProps {
   value: string;
+  /** `access.api-key-names` in the current draft. */
+  names: Record<string, string>;
+  clearedFingerprints: string[];
   disabled?: boolean;
-  onChange: (nextValue: string) => void;
+  /** Keys and their names change together, so one patch carries both. */
+  onChange: (
+    patch: Pick<VisualConfigValues, 'apiKeysText' | 'apiKeyNames' | 'clearedApiKeyNameFingerprints'>
+  ) => void;
 }
 
 export const ApiKeysCardEditor = memo(function ApiKeysCardEditor(props: ApiKeysCardEditorProps) {
@@ -27,26 +41,26 @@ export const ApiKeysCardEditor = memo(function ApiKeysCardEditor(props: ApiKeysC
 
 function ScopedApiKeysCardEditor({
   value,
+  names,
+  clearedFingerprints,
   disabled,
   onChange,
   apiBase,
 }: ApiKeysCardEditorProps & { apiBase: string }) {
-  const [names, setNames] = useState(() => readApiKeyNames(apiBase));
+  // Names older panels saved in this browser; shown only for keys the server has not named.
   const [nameValue, setNameValue] = useState('');
+  const [initialName, setInitialName] = useState('');
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
-  const apiKeys = useMemo(
-    () =>
-      value
-        .split('\n')
-        .map((key) => key.trim())
-        .filter(Boolean),
-    [value]
-  );
-  const nameFingerprints = useMemo(
-    () => apiKeys.map((key) => apiKeyNameFingerprint(apiBase, key)),
-    [apiBase, apiKeys]
-  );
+  const apiKeys = useMemo(() => value.split('\n').map(trimSpaceLikeGo).filter(Boolean), [value]);
+  const displayNames = useMemo(() => {
+    const local = readApiKeyNames(apiBase);
+    for (const fingerprint of clearedFingerprints) delete local[fingerprint];
+    return apiKeys.map(
+      (key) =>
+        resolveServerApiKeyName(names, key) || local[apiKeyNameFingerprint(apiBase, key)] || ''
+    );
+  }, [apiBase, apiKeys, clearedFingerprints, names]);
   const [apiKeyIds, setApiKeyIds] = useState(() => apiKeys.map(() => makeClientId()));
   const renderApiKeyIds = useMemo(() => {
     if (apiKeyIds.length === apiKeys.length) return apiKeyIds;
@@ -67,6 +81,7 @@ function ScopedApiKeysCardEditor({
 
   const openAddModal = () => {
     setNameValue('');
+    setInitialName('');
     setEditingApiKeyId(null);
     setInputValue('');
     setFormError('');
@@ -75,9 +90,10 @@ function ScopedApiKeysCardEditor({
 
   const openEditModal = (apiKeyId: string) => {
     const editingIndex = renderApiKeyIds.findIndex((id) => id === apiKeyId);
-    const latestNames = readApiKeyNames(apiBase);
-    setNames(latestNames);
-    setNameValue(latestNames[nameFingerprints[editingIndex]] ?? '');
+    // A browser-only name is prefilled too, so updating the key moves it into the draft.
+    const currentName = displayNames[editingIndex] ?? '';
+    setNameValue(currentName);
+    setInitialName(currentName);
     setEditingApiKeyId(apiKeyId);
     setInputValue(apiKeys[editingIndex] ?? '');
     setFormError('');
@@ -91,19 +107,23 @@ function ScopedApiKeysCardEditor({
     setFormError('');
   };
 
-  const updateApiKeys = (nextKeys: string[]) => {
-    onChange(nextKeys.join('\n'));
+  const updateDraft = (next: ApiKeysDraft, clears = clearedFingerprints) => {
+    onChange({
+      apiKeysText: next.apiKeys.join('\n'),
+      apiKeyNames: next.apiKeyNames,
+      clearedApiKeyNameFingerprints: clears,
+    });
   };
 
   const handleDelete = (apiKeyId: string) => {
     const index = renderApiKeyIds.findIndex((id) => id === apiKeyId);
     if (index < 0) return;
     setApiKeyIds(renderApiKeyIds.filter((id) => id !== apiKeyId));
-    updateApiKeys(apiKeys.filter((_, i) => i !== index));
+    updateDraft(removeApiKeyAt({ apiKeys, apiKeyNames: names }, index));
   };
 
   const handleSave = () => {
-    const trimmed = inputValue.trim();
+    const trimmed = trimSpaceLikeGo(inputValue);
     if (!trimmed) {
       setFormError(t('config_management.visual.api_keys.error_empty'));
       return;
@@ -113,23 +133,25 @@ function ScopedApiKeysCardEditor({
       return;
     }
 
-    const editingIndex = editingApiKeyId
-      ? renderApiKeyIds.findIndex((id) => id === editingApiKeyId)
-      : -1;
-    const nextKeys =
-      editingApiKeyId === null
-        ? [...apiKeys, trimmed]
-        : apiKeys.map((key, idx) => (idx === editingIndex ? trimmed : key));
-    if (!saveApiKeyName(apiBase, trimmed, nameValue)) {
-      setFormError(t('config_management.visual.api_keys.name_save_error'));
-      return;
+    const index =
+      editingApiKeyId === null ? null : renderApiKeyIds.findIndex((id) => id === editingApiKeyId);
+    if (index === -1) return;
+    // Hide the fallback in this draft only. Discard and failed saves must leave storage intact.
+    const fingerprint = apiKeyNameFingerprint(apiBase, trimmed);
+    const clear =
+      initialName && !trimSpaceLikeGo(nameValue) && readApiKeyNames(apiBase)[fingerprint];
+    const clears = clearedFingerprints.filter((entry) => entry !== fingerprint);
+    if (clear || (!trimSpaceLikeGo(nameValue) && clearedFingerprints.includes(fingerprint))) {
+      clears.push(fingerprint);
     }
-    setNames(readApiKeyNames(apiBase));
-    // Retain old fingerprints: configuration edits can still be discarded or fail to save.
-    if (editingApiKeyId === null) {
-      setApiKeyIds([...renderApiKeyIds, makeClientId()]);
-    }
-    if (nextKeys.join('\n') !== apiKeys.join('\n')) updateApiKeys(nextKeys);
+    updateDraft(
+      applyApiKeyEdit(
+        { apiKeys, apiKeyNames: names },
+        { index, key: trimmed, name: nameValue, previousName: initialName }
+      ),
+      clears
+    );
+    if (index === null) setApiKeyIds([...renderApiKeyIds, makeClientId()]);
     closeModal();
   };
 
@@ -160,12 +182,11 @@ function ScopedApiKeysCardEditor({
       ) : (
         <ol className={styles.apiKeyList}>
           {apiKeys.map((key, index) => (
-            <li key={renderApiKeyIds[index] ?? `${key}-${index}`} className={styles.apiKeyRow}>
+            <li key={renderApiKeyIds[index]} className={styles.apiKeyRow}>
               <span className={styles.apiKeyIndex}>#{index + 1}</span>
               <span className={styles.apiKeyMeta}>
                 <span className={styles.apiKeyName}>
-                  {names[nameFingerprints[index]] ??
-                    t('config_management.visual.api_keys.input_label')}
+                  {displayNames[index] || t('config_management.visual.api_keys.input_label')}
                 </span>
                 <span className={styles.apiKeyValue}>{maskApiKey(String(key || ''))}</span>
               </span>

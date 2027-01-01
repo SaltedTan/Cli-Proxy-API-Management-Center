@@ -209,6 +209,10 @@ export type VisualConfigValues = {
   authDir: string;
   /** Client authentication keys at access.api-keys (never the upstream api-keys map). */
   apiKeysText: string;
+  /** Names at access.api-key-names, keyed by full key or key id exactly as configured. */
+  apiKeyNames: Record<string, string>;
+  /** Pending browser-only removals. Never serialized into YAML. */
+  clearedApiKeyNameFingerprints: string[];
   pluginsEnabled: boolean;
   pluginStoreSources: string[];
   pluginStoreAuth: PluginStoreAuthRule[];
@@ -328,6 +332,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   rmPanelRepo: '',
   authDir: '',
   apiKeysText: '',
+  apiKeyNames: {},
+  clearedApiKeyNameFingerprints: [],
   pluginsEnabled: false,
   pluginStoreSources: [],
   pluginStoreAuth: [],

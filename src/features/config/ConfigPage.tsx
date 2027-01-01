@@ -106,6 +106,7 @@ export function ConfigPage() {
 
   const doc = useConfigDocument({
     mode,
+    clearedApiKeyNameFingerprints: visualValues.clearedApiKeyNameFingerprints,
     visualDirty,
     visualParseError,
     loadVisualValuesFromYaml,

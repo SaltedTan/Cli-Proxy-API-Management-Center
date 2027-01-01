@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parse as parseYaml } from 'yaml';
-import { useConfigStore, useNotificationStore } from '@/stores';
+import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
+import { clearSavedApiKeyNames } from '../apiKeyNames';
 import { configFileApi } from '@/services/api/configFile';
 import {
   parseConfigDocument,
@@ -26,7 +27,7 @@ import type { ConfigEditorMode } from '../constants';
 
 export function readCommercialModeFromYaml(yamlContent: string): boolean {
   try {
-    const parsed = parseYaml(splitConfigStream(yamlContent).first);
+    const parsed = parseYaml(splitConfigStream(yamlContent).first, { logLevel: 'error' });
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
     const server: unknown = (parsed as Record<string, unknown>).server;
     if (!server || typeof server !== 'object' || Array.isArray(server)) return false;
@@ -39,7 +40,7 @@ export function readCommercialModeFromYaml(yamlContent: string): boolean {
 export function hasTrustedProxiesChange(beforeYaml: string, afterYaml: string): boolean {
   const read = (yaml: string): string[] => {
     try {
-      const parsed: unknown = parseYaml(splitConfigStream(yaml).first);
+      const parsed: unknown = parseYaml(splitConfigStream(yaml).first, { logLevel: 'error' });
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
       const server: unknown = (parsed as Record<string, unknown>).server;
       if (!server || typeof server !== 'object' || Array.isArray(server)) return [];
@@ -67,6 +68,7 @@ export type UseConfigDocumentArgs = {
   /** 当前编辑模式（旧实现中的 activeTab）。 */
   mode: ConfigEditorMode;
   visualDirty: boolean;
+  clearedApiKeyNameFingerprints?: readonly string[];
   visualParseError: string | null;
   loadVisualValuesFromYaml: (yaml: string) => { ok: true } | { ok: false; error: string };
   rebaseVisualValuesFromYaml: (
@@ -138,6 +140,7 @@ export async function confirmSourceDraft(
 
 export function useConfigDocument({
   mode,
+  clearedApiKeyNameFingerprints,
   visualDirty,
   visualParseError,
   loadVisualValuesFromYaml,
@@ -228,6 +231,25 @@ export function useConfigDocument({
     [mergedYaml, previewServerYaml, rebaseVisualValuesFromYaml]
   );
 
+  // A local-only clear has no server diff. Commit on Save, never on preview, discard, or failure.
+  const finishSave = useCallback(
+    (yaml: string, changed: boolean) => {
+      const clears = clearedApiKeyNameFingerprints;
+      const ok = !clears?.length || clearSavedApiKeyNames(useAuthStore.getState().apiBase, clears);
+      loadVisualValuesFromYaml(yaml);
+      if (!ok) showNotification(t('config_management.visual.api_keys.name_save_error'), 'warning');
+      if (!changed && ok) {
+        showNotification(
+          t(
+            clears?.length ? 'config_management.save_success' : 'config_management.diff.no_changes'
+          ),
+          clears?.length ? 'success' : 'info'
+        );
+      }
+    },
+    [clearedApiKeyNameFingerprints, loadVisualValuesFromYaml, showNotification, t]
+  );
+
   const handleConfirmSave = useCallback(async () => {
     if (!diffModalOpen || saving) return;
     const operation = beginOperation();
@@ -267,8 +289,7 @@ export function useConfigDocument({
           setSourceDirty(false);
           setDiffModalOpen(false);
           setContent(latestServerYaml);
-          loadVisualValuesFromYaml(latestServerYaml);
-          showNotification(t('config_management.diff.no_changes'), 'info');
+          finishSave(latestServerYaml, false);
         } else {
           setDiffModalOpen(true);
         }
@@ -283,7 +304,7 @@ export function useConfigDocument({
       if (previewMode === 'visual') {
         if (!previewPlan) return;
         visualWriteAttempted = true;
-        await applyConfigPatch(previewPlan, operation.revision);
+        await applyConfigPatch(previewPlan, operation.revision, confirmed.etag);
       }
       if (!operation.isCurrent()) return;
       useConfigStore.getState().clearCache();
@@ -296,7 +317,7 @@ export function useConfigDocument({
       setServerYaml(latestContent);
       setMergedYaml(latestContent);
       setPreviewServerYaml(latestContent);
-      loadVisualValuesFromYaml(latestContent);
+      finishSave(latestContent, true);
 
       // Keep the global config store in sync so sidebar / other pages reflect YAML changes immediately.
       try {
@@ -376,7 +397,7 @@ export function useConfigDocument({
     beginOperation,
     diffModalOpen,
     saving,
-    loadVisualValuesFromYaml,
+    finishSave,
     mergedYaml,
     previewMode,
     previewPlan,
@@ -448,8 +469,7 @@ export function useConfigDocument({
         setServerYaml(latestServerYaml);
         setMergedYaml(nextMergedYaml);
         setPreviewServerYaml(latestServerYaml);
-        loadVisualValuesFromYaml(latestServerYaml);
-        showNotification(t('config_management.diff.no_changes'), 'info');
+        finishSave(latestServerYaml, false);
         return;
       }
 
@@ -476,7 +496,7 @@ export function useConfigDocument({
     sourceDirty,
     recoveryRequired,
     recoverVisualDraft,
-    loadVisualValuesFromYaml,
+    finishSave,
     mode,
     showNotification,
     t,

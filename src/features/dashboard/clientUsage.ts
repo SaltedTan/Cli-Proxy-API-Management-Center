@@ -39,8 +39,9 @@ export const CLIENT_USAGE_WINDOW_DAYS = 7;
 const TOP_MODEL_COUNT = 3;
 
 /**
- * Maps key ids to the names the API keys editor saved in this browser. The editor
- * fingerprints each trimmed key per server, so the ids are derived from the same values.
+ * Maps key ids to the names older panels saved in this browser, the fallback for keys
+ * without a server name. They are stored by a fingerprint of each trimmed key per server,
+ * so the ids are derived from the same values.
  */
 export function buildLocalKeyNames(
   apiBase: string,

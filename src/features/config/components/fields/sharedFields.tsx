@@ -103,7 +103,9 @@ export function ApiKeysField({ values, disabled, onChange }: SharedFieldProps) {
         <ApiKeysCardEditor
           value={values.apiKeysText}
           disabled={disabled}
-          onChange={(apiKeysText) => onChange({ apiKeysText })}
+          names={values.apiKeyNames}
+          clearedFingerprints={values.clearedApiKeyNameFingerprints}
+          onChange={onChange}
         />
       </SettingCell>
     </SettingList>

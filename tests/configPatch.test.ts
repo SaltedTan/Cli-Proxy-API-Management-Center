@@ -3,9 +3,11 @@ import {
   applyConfigPatch,
   buildConfigPatch,
   hasConfigPatchChanges,
+  rebaseConfigDraft,
 } from '../src/services/api/configPatch';
 import { apiClient } from '../src/services/api/client';
 import { runVisualConfig } from './helpers/visualConfig';
+import { clientKeyId } from '../src/utils/clientKeyId';
 
 describe('buildConfigPatch', () => {
   test('real visual edits never upload untouched unknown configuration', () => {
@@ -142,15 +144,111 @@ describe('buildConfigPatch', () => {
   }
 });
 
+describe('client key names', () => {
+  const a = 'fixture/a';
+  const [idA, idB] = [clientKeyId(a), clientKeyId('fixture-b')];
+  const names = (map: Record<string, string>) =>
+    JSON.stringify({ access: { 'api-keys': [a, 'fixture-b'], 'api-key-names': map } });
+
+  test('setting a name patches one key-id entry', () => {
+    const before = names({ [idB]: 'Phone' });
+    const visual = runVisualConfig(before, [{ apiKeyNames: { [idB]: 'Phone', [idA]: 'Laptop' } }]);
+    expect(buildConfigPatch(before, visual.applyVisualChangesToYaml(before))).toEqual({
+      patch: { access: { 'api-key-names': { [idA]: 'Laptop' } } },
+      deletions: [],
+    });
+  });
+
+  test('even 16-digit hex entries may be raw client keys, so only replace the map', () => {
+    expect(buildConfigPatch(names({ [idA]: 'x', [idB]: 'y' }), names({ [idB]: 'y' }))).toEqual({
+      patch: {},
+      deletions: [],
+      replaceMaps: [{ path: ['access', 'api-key-names'], value: { [idB]: 'y' } }],
+    });
+  });
+
+  test('a raw key never becomes a path: the remaining map is written whole', () => {
+    const plan = buildConfigPatch(
+      names({ [a]: 'Laptop', [idB]: 'Phone' }),
+      names({ [idA]: 'Desktop', [idB]: 'Phone' })
+    );
+    expect(plan).toEqual({
+      patch: {},
+      deletions: [],
+      replaceMaps: [
+        { path: ['access', 'api-key-names'], value: { [idA]: 'Desktop', [idB]: 'Phone' } },
+      ],
+    });
+    expect(hasConfigPatchChanges(plan)).toBe(true);
+  });
+
+  test('removing the last names deletes the map itself', () => {
+    const before = names({ [a]: 'Laptop', [idB]: 'Phone' });
+    const visual = runVisualConfig(before, [{ apiKeyNames: {} }]);
+    expect(buildConfigPatch(before, visual.applyVisualChangesToYaml(before))).toEqual({
+      patch: {},
+      deletions: [['access', 'api-key-names']],
+    });
+  });
+
+  test('keeps scalar spelling on a whole-map replacement', () => {
+    const yaml = 'access: {api-key-names: {fixture: Remove, 001: FALSE, second: 001, empty: null}}';
+    expect(buildConfigPatch(yaml, yaml.replace('fixture: Remove, ', '')).replaceMaps).toEqual([
+      { path: ['access', 'api-key-names'], value: { '001': 'FALSE', second: '001', empty: null } },
+    ]);
+  });
+
+  test('invalid keys, values and aliases never reach diagnostics', () => {
+    const secret = 'fixture-secret-key';
+    for (const map of [
+      secret,
+      `{${secret}: x, ${secret}: y}`,
+      `{${secret}: [x]}`,
+      `{${secret}: !!str tagged}`,
+      `{${secret}: *${secret}}`,
+      `{*k : x, ${secret}: y}`,
+      `{? [${secret}] : x}`,
+    ]) {
+      const yaml = `access:\n  api-keys: [&k ${secret}]\n  api-key-names: ${map}\n`;
+      for (const check of [() => runVisualConfig(yaml), () => buildConfigPatch(yaml, '{}')]) {
+        expect(check).toThrow();
+        expect(check).not.toThrow(secret);
+      }
+    }
+  });
+
+  test('failed clears are replayed for alias keys and numeric spellings', () => {
+    for (const key of ['001', '*k ']) {
+      const before = `access: {api-keys: [&k fixture, 001], api-key-names: {${key}: Old, other: keep}}`;
+      const draft = before.replace(`${key}: Old, `, '');
+      const recovered = rebaseConfigDraft(before, draft, before);
+      expect(buildConfigPatch(draft, recovered)).toEqual({ patch: {}, deletions: [] });
+    }
+  });
+
+  test('recovery replays entries one by one, keeping concurrent ones', () => {
+    const rebased = rebaseConfigDraft(
+      names({ [a]: 'Laptop' }),
+      names({ [idA]: 'Desktop' }),
+      names({ [a]: 'Laptop', [idB]: 'Added elsewhere' })
+    );
+    expect(
+      buildConfigPatch(names({ [idA]: 'Desktop', [idB]: 'Added elsewhere' }), rebased)
+    ).toEqual({ patch: {}, deletions: [] });
+  });
+});
+
 describe('applyConfigPatch', () => {
   const originals = {
     patch: apiClient.patch,
+    patchRaw: apiClient.patchRaw,
     delete: apiClient.delete,
     put: apiClient.put,
     revision: apiClient.getConnectionRevision,
   };
   afterEach(() => {
     apiClient.patch = originals.patch;
+    apiClient.patchRaw = originals.patchRaw;
     apiClient.delete = originals.delete;
     apiClient.put = originals.put;
     apiClient.getConnectionRevision = originals.revision;
@@ -186,6 +284,50 @@ describe('applyConfigPatch', () => {
     expect(revision).toHaveBeenCalledTimes(6);
   });
 
+  test('key-name writes use the latest ETag and never send hex credentials in paths', async () => {
+    const { calls } = setup();
+    spyOn(apiClient, 'patchRaw').mockImplementation(async (...args) => {
+      calls.push(['PATCH', ...args]);
+      return { headers: { etag: '"updated"' } };
+    });
+    const before =
+      'access: {api-keys: [abcdef0123456789, b], api-key-names: {abcdef0123456789: A, b: B}}';
+    const after = 'access: {api-keys: [b], api-key-names: {b: B}}';
+    await applyConfigPatch(buildConfigPatch(before, after), 7, '"original"');
+    expect(calls).toEqual([
+      [
+        'PATCH',
+        '/config',
+        { access: { 'api-keys': ['b'] } },
+        { headers: { 'If-Match': '"original"' } },
+      ],
+      ['PUT', '/config/access/api-key-names', { b: 'B' }, { headers: { 'If-Match': '"updated"' } }],
+    ]);
+    const remove = buildConfigPatch(after, 'access: {api-keys: [b]}');
+    await expect(applyConfigPatch(remove, 7, null)).rejects.toThrow('ETag');
+    await applyConfigPatch(remove, 7, '"latest"');
+    expect(calls.slice(2)).toEqual([
+      ['DELETE', '/config/access/api-key-names', { headers: { 'If-Match': '"latest"' } }],
+    ]);
+  });
+
+  test('caller-built plans cannot put a raw credential in any map entry URL', async () => {
+    const { calls } = setup();
+    for (const field of ['api-key-names', 'api-key-limits']) {
+      const path = ['access', field, 'fixture-secret'];
+      for (const plan of [
+        { deletions: [path] },
+        { emptyMaps: [path] },
+        { replaceMaps: [{ path, value: {} }] },
+      ]) {
+        await expect(
+          applyConfigPatch({ patch: { b: 1 }, deletions: [], ...plan }, 7)
+        ).rejects.toThrow('safely');
+      }
+    }
+    expect(calls).toEqual([]);
+  });
+
   test('no-op performs no requests; deletion-only skips PATCH', async () => {
     const { calls } = setup();
     await applyConfigPatch(buildConfigPatch('{}', '{}'), 7);
@@ -203,6 +345,19 @@ describe('applyConfigPatch', () => {
     expect(hasConfigPatchChanges(plan)).toBe(true);
     await applyConfigPatch(plan, 7);
     expect(calls).toEqual([['PUT', '/config/plugins/configs/demo/options', {}]]);
+  });
+
+  test('replaced maps are written with PUT after the PATCH', async () => {
+    const { calls } = setup();
+    const value = { a: 'Name' };
+    await applyConfigPatch(
+      { patch: { b: 1 }, deletions: [], replaceMaps: [{ path: ['access', 'names'], value }] },
+      7
+    );
+    expect(calls).toEqual([
+      ['PATCH', '/config', { b: 1 }],
+      ['PUT', '/config/access/names', value],
+    ]);
   });
 
   test('targeted empty map writes precede deletions and stop on connection changes', async () => {

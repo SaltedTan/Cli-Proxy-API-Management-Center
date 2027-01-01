@@ -1,5 +1,8 @@
-import { isMap as isYamlMap, isSeq, parseDocument, visit } from 'yaml';
+import { isAlias, isMap as isYamlMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import {
+  clientKeyNamesPath,
+  sourceApiKeyNames,
+  configYamlError,
   sourceStringList,
   oauthRulesPath,
   rebindModelsPath,
@@ -14,6 +17,8 @@ export interface ConfigPatchPlan {
   deletions: string[][];
   /** Explicit empty maps require PUT at that map, since DELETE prunes empty ancestors. */
   emptyMaps?: string[][];
+  /** Maps written whole with PUT because an entry being removed cannot go in a URL. */
+  replaceMaps?: { path: string[]; value: Record<string, unknown> }[];
 }
 
 const isMap = (value: unknown): value is Record<string, unknown> =>
@@ -28,8 +33,9 @@ const record = (): Record<string, unknown> => Object.create(null);
 function parseConfig(source: string): Record<string, unknown> {
   const doc = parseDocument(splitConfigStream(source).first, { intAsBigInt: true });
   if (doc.errors.length || doc.warnings.length) {
-    throw new Error(`Invalid configuration YAML: ${[...doc.errors, ...doc.warnings][0].message}`);
+    throw configYamlError(doc.errors[0] ?? doc.warnings[0]);
   }
+  const names = sourceApiKeyNames(doc);
   const active = new Set<object>();
   function convert(value: unknown, path: (string | number)[]): unknown {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
@@ -51,12 +57,16 @@ function parseConfig(source: string): Record<string, unknown> {
           path[1] === oauthRulesPath[1] &&
           typeof path[3] === 'number' &&
           (path[4] === 'match' || path[4] === 'match-regexr');
+        const clientKeys = path.length === 2 && path[0] === 'access' && path[1] === 'api-keys';
         const models = path.length === 2 && rebindModelsPath.every((key, i) => path[i] === key);
-        return (oauthTerms || models ? sourceStringList(doc, path, value) : value).map((item, i) =>
-          convert(item, [...path, i])
-        );
+        return (
+          clientKeys || oauthTerms || models ? sourceStringList(doc, path, value) : value
+        ).map((item, i) => convert(item, [...path, i]));
       }
       if (value instanceof Map) {
+        if (names && path.length === 2 && clientKeyNamesPath.every((key, i) => path[i] === key)) {
+          return Object.assign(record(), Object.fromEntries(names));
+        }
         const result = record();
         for (const [key, child] of value) {
           if (typeof key !== 'string') throw new Error('Configuration map keys must be strings');
@@ -69,7 +79,13 @@ function parseConfig(source: string): Record<string, unknown> {
       active.delete(value);
     }
   }
-  const result = convert(doc.toJS({ mapAsMap: true, maxAliasCount: 100 }), []);
+  let raw: unknown;
+  try {
+    raw = doc.toJS({ mapAsMap: true, maxAliasCount: 100 });
+  } catch {
+    throw configYamlError();
+  }
+  const result = convert(raw, []);
   if (!isMap(result)) throw new Error('Configuration root must be a map');
   return result;
 }
@@ -93,6 +109,7 @@ function fieldUrl(path: string[]): string {
   // Dot segments are normalized by URL clients before the request reaches the server.
   if (
     !path.length ||
+    isClientKeyEntryPath(path) ||
     path.some(
       (key) =>
         !key ||
@@ -108,16 +125,62 @@ function fieldUrl(path: string[]): string {
   return `/config/${path.map((key) => encodeURIComponent(key)).join('/')}`;
 }
 
+const isClientKeyEntryPath = (path: readonly string[]) =>
+  path.length > 2 &&
+  path[0] === 'access' &&
+  (path[1] === 'api-key-names' || path[1] === 'api-key-limits');
+const isClientKeyNamePath = (path: readonly string[]): boolean =>
+  path.length > clientKeyNamesPath.length && clientKeyNamesPath.every((key, i) => path[i] === key);
+
+/**
+ * `access.api-key-names` entries may be keyed by the raw client key. Deleting one by path
+ * would put that secret in a request URL, and a key containing a slash has no path at all.
+ * A raw key can itself look like a 16-digit hex id. Never put either form in a URL.
+ */
+function withoutClientKeyUrls(
+  plan: ConfigPatchPlan,
+  after: Record<string, unknown>
+): ConfigPatchPlan {
+  const removed = plan.deletions.filter(isClientKeyNamePath);
+  if (!removed.length) return plan;
+  const others = plan.deletions.filter((path) => !isClientKeyNamePath(path));
+  const access = after[clientKeyNamesPath[0]];
+  const names = isMap(access) ? access[clientKeyNamesPath[1]] : undefined;
+  if (!isMap(names)) return { ...plan, deletions: [...others, [...clientKeyNamesPath]] };
+  const patch = Object.assign(record(), plan.patch);
+  if (isMap(patch.access)) {
+    const accessPatch = Object.assign(record(), patch.access);
+    delete accessPatch[clientKeyNamesPath[1]];
+    if (Object.keys(accessPatch).length) patch.access = accessPatch;
+    else delete patch.access;
+  }
+  return {
+    ...plan,
+    patch,
+    deletions: others,
+    replaceMaps: [{ path: [...clientKeyNamesPath], value: names }],
+  };
+}
+
 export function buildConfigPatch(beforeYaml: string, afterYaml: string): ConfigPatchPlan {
-  const before = parseConfig(beforeYaml);
   const after = parseConfig(afterYaml);
+  return withoutClientKeyUrls(diffConfig(beforeYaml, afterYaml, after), after);
+}
+
+/** The change field by field, before client key names are made safe to send. */
+function diffConfig(
+  beforeYaml: string,
+  afterYaml: string,
+  after = parseConfig(afterYaml)
+): ConfigPatchPlan {
+  const before = parseConfig(beforeYaml);
   const deletions: string[][] = [];
   const emptyMaps: string[][] = [];
   function remove(value: unknown, path: string[]): void {
     if (isMap(value) && Object.keys(value).length) {
       for (const key of Object.keys(value)) remove(value[key], [...path, key]);
     } else {
-      fieldUrl(path);
+      if (!isClientKeyNamePath(path)) fieldUrl(path);
       deletions.push(path);
     }
   }
@@ -157,6 +220,7 @@ export class ConfigDraftConflictError extends Error {
       | 'unsafe_yaml_structure'
       | 'sensitive_word_comments' = 'concurrent_list_conflict'
   ) {
+    if (isClientKeyEntryPath(path)) path = path.slice(0, 2);
     super(
       reason === 'concurrent_list_conflict'
         ? `Configuration list changed concurrently: ${path.join('.')}`
@@ -240,11 +304,31 @@ export function rebaseConfigDraft(
   draftYaml: string,
   latestYaml: string
 ): string {
-  const plan = buildConfigPatch(beforeYaml, draftYaml);
+  const plan = diffConfig(beforeYaml, draftYaml);
   // Validate readback and reject ambiguous list mutations before advancing the baseline.
   assertConfigListsUnchanged(beforeYaml, draftYaml, latestYaml);
   const { first, tail } = splitConfigStream(latestYaml);
   const doc = parseConfigDocument(first);
+
+  // YAML path lookup compares JS values. Resolve aliases before replacing their key list,
+  // and use the source spelling for numeric keys, so a failed clear survives recovery.
+  const access = plan.patch.access;
+  if (
+    plan.deletions.some(isClientKeyNamePath) ||
+    (isMap(access) && hasOwn(access, 'api-key-names'))
+  ) {
+    const names = sourceApiKeyNames(doc);
+    const node = doc.getIn(clientKeyNamesPath, true);
+    if (names && isAlias(node)) {
+      doc.setIn(clientKeyNamesPath, doc.createNode(Object.fromEntries(names)));
+    } else if (names && isYamlMap(node)) {
+      const keys = [...names.keys()];
+      node.items.forEach((pair, i) => {
+        if (isAlias(pair.key)) pair.key = doc.createNode(keys[i]);
+        else if (isScalar(pair.key)) pair.key.value = keys[i];
+      });
+    }
+  }
 
   const ensureParents = (path: string[]) => {
     for (let length = 1; length < path.length; length += 1) {
@@ -287,13 +371,15 @@ export function hasConfigPatchChanges(plan: ConfigPatchPlan): boolean {
   return (
     Object.keys(plan.patch).length > 0 ||
     plan.deletions.length > 0 ||
-    Boolean(plan.emptyMaps?.length)
+    Boolean(plan.emptyMaps?.length) ||
+    Boolean(plan.replaceMaps?.length)
   );
 }
 
 export async function applyConfigPatch(
   plan: ConfigPatchPlan,
-  connectionRevision: number
+  connectionRevision: number,
+  etag?: string | null
 ): Promise<void> {
   const checkConnection = () => {
     if (apiClient.getConnectionRevision() !== connectionRevision) {
@@ -302,24 +388,52 @@ export async function applyConfigPatch(
   };
   // Validate every path before performing any mutations, including for caller-built plans.
   const urls = plan.deletions.map(fieldUrl);
-  const emptyMapUrls = (plan.emptyMaps ?? []).map(fieldUrl);
+  const mapWrites = [
+    ...(plan.emptyMaps ?? []).map((path) => ({ url: fieldUrl(path), value: {} })),
+    ...(plan.replaceMaps ?? []).map(({ path, value }) => ({ url: fieldUrl(path), value })),
+  ];
+  // A whole-map write must not overwrite names added since the confirmation read.
+  // Run it directly after any PATCH and carry the backend's new ETag across the two.
+  const namesUrl = fieldUrl([...clientKeyNamesPath]);
+  const namesWrite = mapWrites.find(({ url }) => url === namesUrl);
+  const guardNames = namesWrite || urls.includes(namesUrl);
+  const condition = () => {
+    if (!etag || !/^"[^"\s]*"$/.test(etag)) throw new Error('Missing or invalid config ETag');
+    return { headers: { 'If-Match': etag } };
+  };
   checkConnection();
   if (Object.keys(plan.patch).length) {
     try {
-      await apiClient.patch('/config', plan.patch);
+      if (guardNames) {
+        const response = await apiClient.patchRaw('/config', plan.patch, condition());
+        etag = response.headers.etag;
+      } else {
+        await apiClient.patch('/config', plan.patch);
+      }
     } finally {
       checkConnection();
     }
   }
-  for (const url of emptyMapUrls) {
+  if (guardNames) {
     checkConnection();
     try {
-      await apiClient.put(url, {});
+      if (namesWrite) await apiClient.put(namesUrl, namesWrite.value, condition());
+      else await apiClient.delete(namesUrl, condition());
+    } finally {
+      checkConnection();
+    }
+  }
+  for (const { url, value } of mapWrites) {
+    if (url === namesUrl) continue;
+    checkConnection();
+    try {
+      await apiClient.put(url, value);
     } finally {
       checkConnection();
     }
   }
   for (const url of urls) {
+    if (url === namesUrl) continue;
     checkConnection();
     try {
       await apiClient.delete(url);

@@ -24,6 +24,9 @@ import type {
 } from '@/types/visualConfig';
 import { DEFAULT_VISUAL_VALUES, isPayloadReplaceRole } from '@/types/visualConfig';
 import {
+  configYamlError,
+  sourceApiKeyNames,
+  sourceStringList,
   parseConfigDocument,
   serializeConfigHead,
   splitConfigStream,
@@ -50,6 +53,9 @@ import {
   sessionAffinityTTLError,
 } from '@/features/config/routingConfig';
 import { assertPortable, prepareParents } from '@/features/config/visualYamlStructure';
+import { areApiKeyNamesEqual, parseServerApiKeyNames } from '@/features/config/apiKeyNames';
+import { trimSpaceLikeGo } from '@/utils/clientKeyId';
+import { writeApiKeyNames } from '@/features/config/visualApiKeyNames';
 import { readConfigBoolean } from '@/features/config/visualConfigBoolean';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -114,7 +120,7 @@ function parseApiKeysText(raw: unknown): string {
 
   const keys: string[] = [];
   for (const item of raw) {
-    const key = typeof item === 'string' ? item.trim() : '';
+    const key = typeof item === 'string' ? trimSpaceLikeGo(item) : '';
     if (key) keys.push(key);
   }
   return keys.join('\n');
@@ -1689,6 +1695,13 @@ function getNextDirtyFields(
       updateDirty(field, areSensitiveReplacementsEqual(nextValues[field], baselineValues[field]));
     }
   }
+  if ('apiKeyNames' in patch || 'clearedApiKeyNameFingerprints' in patch) {
+    updateDirty(
+      'apiKeyNames',
+      areApiKeyNamesEqual(nextValues.apiKeyNames, baselineValues.apiKeyNames) &&
+        !nextValues.clearedApiKeyNameFingerprints.length
+    );
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'pluginStoreSources')) {
     updateDirty(
       'pluginStoreSources',
@@ -1799,6 +1812,8 @@ function visualConfigReducer(
       };
     case 'rebase_success': {
       const values = alignRebasedValues(action.baseline, action.draft);
+      // Browser-only removals are absent from both YAML documents. Keep them pending for retry.
+      values.clearedApiKeyNameFingerprints = state.visualValues.clearedApiKeyNameFingerprints;
       return {
         baselineYaml: action.serverYaml,
         visualValues: values,
@@ -1840,9 +1855,10 @@ function visualConfigReducer(
 function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
   const document = parseDocument(yamlContent);
   if (document.errors.length > 0) {
-    throw new Error(document.errors[0]?.message ?? 'Invalid YAML');
+    throw configYamlError(document.errors[0]);
   }
 
+  const apiKeyNames = sourceApiKeyNames(document);
   const parsedRaw: unknown = document.toJS() || {};
   const parsed = asRecord(parsedRaw) ?? {};
   const v8Server = asRecord(parsed?.['server']);
@@ -1900,7 +1916,9 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
         : '',
 
     authDir: typeof v8Oauth?.['auth-dir'] === 'string' ? v8Oauth?.['auth-dir'] : '',
-    apiKeysText: parseApiKeysText(asRecord(parsed.access)?.['api-keys']),
+    apiKeysText: parseApiKeysText(sourceStringList(document, ['access', 'api-keys'], [])),
+    apiKeyNames: parseServerApiKeyNames(Object.fromEntries(apiKeyNames ?? [])),
+    clearedApiKeyNameFingerprints: [],
     pluginsEnabled: readConfigBoolean(plugins?.enabled, false),
     pluginStoreSources: parseStringList(plugins?.['store-sources']),
     pluginStoreAuth: parsePluginStoreAuthRules(plugins?.['store-auth']),
@@ -2012,7 +2030,7 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
 
 function editVisualDocument(yaml: string, edit: (doc: YamlDocument) => string) {
   const doc = parseConfigDocument(yaml);
-  if (doc.errors.length) throw doc.errors[0];
+  if (doc.errors.length) throw configYamlError(doc.errors[0]);
   if (doc.contents && !isMap(doc.contents))
     throw new ConfigDraftConflictError([], 'unsafe_yaml_structure');
   if (!isMap(doc.contents)) {
@@ -2230,11 +2248,17 @@ export function useVisualConfig() {
         }
 
         if (dirtyFields.has('authDir')) setStringInDoc(doc, ['oauth', 'auth-dir'], values.authDir);
+        // Before the key list: entries may be keyed by aliases to its nodes.
+        if (dirtyFields.has('apiKeyNames')) {
+          writeApiKeyNames(
+            doc,
+            baselineValues.apiKeyNames,
+            values.apiKeyNames,
+            baselineValues.apiKeysText.split('\n')
+          );
+        }
         if (dirtyFields.has('apiKeysText')) {
-          const apiKeys = values.apiKeysText
-            .split('\n')
-            .map((key) => key.trim())
-            .filter(Boolean);
+          const apiKeys = values.apiKeysText.split('\n').map(trimSpaceLikeGo).filter(Boolean);
           writeClientKeys(doc, apiKeys);
         }
 
@@ -2642,6 +2666,11 @@ export function useVisualConfig() {
         }
 
         const draftYaml = serializeConfigHead(doc, first) + tail;
+        if (target === 'server' && dirtyFields.has('apiKeysText') && first !== baselineYaml) {
+          assertConfigListsUnchanged(baselineYaml, draftYaml, currentYaml, [
+            ['access', 'api-keys'],
+          ]);
+        }
         if (target === 'server' && rebasedPayload && hasPayloadDirtyFields(dirtyFields)) {
           // The retained AST preserves local lineage, but must never silently replace a
           // list another client changed after recovery (including unknown model fields).

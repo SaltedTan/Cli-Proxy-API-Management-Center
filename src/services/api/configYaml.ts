@@ -20,18 +20,34 @@ export function splitConfigStream(source: string) {
   return { first: view, tail: '' };
 }
 
+// YAML diagnostics can quote entire lines, scalar values and anchor names, including credentials.
+export function configYamlError(issue?: { linePos?: { line: number }[]; code?: string }) {
+  const line = issue?.linePos?.[0]?.line;
+  const reason =
+    issue?.code === 'DUPLICATE_KEY' ? 'Duplicate YAML key' : 'Invalid configuration YAML';
+  return new Error(line ? `${reason} at line ${line}` : reason);
+}
+
 export function validateConfigStream(source: string) {
   const docs = parseAllDocuments(parserView(source));
-  if ('empty' in docs && docs.errors.length) throw docs.errors[0];
+  if ('empty' in docs && docs.errors.length) throw configYamlError(docs.errors[0]);
   for (const doc of docs) {
-    if (doc.errors.length) throw doc.errors[0];
-    doc.toJS({ mapAsMap: true }); // Includes alias resolution/expansion limits, as for a single source draft.
+    if (doc.errors.length) throw configYamlError(doc.errors[0]);
+    try {
+      doc.toJS({ mapAsMap: true }); // Check alias resolution and expansion limits.
+    } catch {
+      throw configYamlError();
+    }
   }
 }
 
 export function serializeConfigHead(doc: ReturnType<typeof parseDocument>, first: string) {
   const bom = first.startsWith('\uFEFF') ? '\uFEFF' : '';
-  return bom + doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+  try {
+    return bom + doc.toString({ indent: 2, lineWidth: 120, minContentWidth: 0 });
+  } catch {
+    throw configYamlError();
+  }
 }
 
 // JavaScript's Number() does not recognize YAML's dotted infinity literals.
@@ -101,4 +117,29 @@ export function sourceStringList(
     const term = resolveNode(doc, item);
     return isScalar(term) && term.value !== null ? (term.source ?? values[i]) : values[i];
   });
+}
+
+export const clientKeyNamesPath = ['access', 'api-key-names'] as const;
+
+/** Go decodes map[string]string from the scalar spelling, including 001 and FALSE.
+ * Check aliases before JS map conversion can silently collapse duplicate keys. */
+export function sourceApiKeyNames(doc: ReturnType<typeof parseDocument>) {
+  const node = resolveConfigNode(doc, clientKeyNamesPath);
+  if (node === undefined || (isScalar(node) && node.value === null)) return;
+  if (!isMap(node)) throw new Error('access.api-key-names must be a map');
+  const names = new Map<string, string | null>();
+  for (const pair of node.items) {
+    const key = resolveNode(doc, pair.key);
+    const value = resolveNode(doc, pair.value);
+    if (!isScalar(key) || key.tag || (value != null && (!isScalar(value) || value.tag))) {
+      throw new Error('Invalid scalar in access.api-key-names');
+    }
+    const text = key.source ?? String(key.value);
+    if (names.has(text)) throw new Error('Duplicate key in access.api-key-names');
+    names.set(
+      text,
+      !isScalar(value) || value.value === null ? null : (value.source ?? String(value.value))
+    );
+  }
+  return names;
 }

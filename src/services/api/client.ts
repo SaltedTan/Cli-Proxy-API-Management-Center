@@ -258,6 +258,11 @@ class ApiClient {
     return response.data;
   }
 
+  /** Keep response headers for conditional sequences of management writes. */
+  async patchRaw(url: string, data: unknown, config: AxiosRequestConfig): Promise<AxiosResponse> {
+    return this.instance.patch(url, data, config);
+  }
+
   /**
    * DELETE request
    */

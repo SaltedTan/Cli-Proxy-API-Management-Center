@@ -25,3 +25,13 @@ export function clientKeyId(rawKey: string): string {
   if (!key) return ANONYMOUS_CLIENT_KEY_ID;
   return bytesToHex(sha256(new TextEncoder().encode(key)).subarray(0, 8));
 }
+
+/**
+ * Whether an entry of a map keyed by full client key or key id (`access.api-key-names`,
+ * `access.api-key-limits`) applies to the key with id `keyId`. Entry keys are trimmed the
+ * way the backend trims them, so the match agrees with the ids the usage report shows.
+ */
+export function clientKeyEntryMatches(entryKey: string, keyId: string): boolean {
+  const trimmed = trimSpaceLikeGo(entryKey);
+  return trimmed === keyId || clientKeyId(trimmed) === keyId;
+}
