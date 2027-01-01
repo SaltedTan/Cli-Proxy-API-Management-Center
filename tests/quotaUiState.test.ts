@@ -7,7 +7,13 @@
  */
 
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { isQuotaViewMode, readQuotaUiState, writeQuotaUiState } from '@/features/quota/uiState';
+import {
+  isQuotaViewMode,
+  readQuotaAutoLoad,
+  readQuotaUiState,
+  writeQuotaAutoLoad,
+  writeQuotaUiState,
+} from '@/features/quota/uiState';
 import { readCardLayout, writeCardLayout } from '@/components/ui/cardLayout';
 import {
   QUOTA_CARD_LAYOUT_KEY,
@@ -141,5 +147,36 @@ describe('quota card layout preference', () => {
   test('honors a stored user choice over the stacked default', () => {
     writeCardLayout(QUOTA_CARD_LAYOUT_KEY, 'even');
     expect(readCardLayout(QUOTA_CARD_LAYOUT_KEY, QUOTA_DEFAULT_CARD_LAYOUT)).toBe('even');
+  });
+});
+
+describe('quota auto-load preference', () => {
+  test('only an explicit opt-in survives a new session', () => {
+    expect(readQuotaAutoLoad()).toBe(false);
+    writeQuotaUiState({ tab: 'codex', showEmails: true });
+    writeQuotaAutoLoad(true);
+    expect(storage.local.get('quotaPage.autoLoad')).toBe('true');
+    expect(readQuotaUiState()).toEqual({ tab: 'codex', showEmails: true });
+
+    storage.clear();
+    expect(readQuotaAutoLoad()).toBe(true);
+    expect(readQuotaUiState()).toBeNull();
+    writeQuotaAutoLoad(false);
+    expect(readQuotaAutoLoad()).toBe(false);
+  });
+
+  test.each(['1', 'false', '"true"', 'on', '{bad', 'TRUE'])('ignores %s', (value) => {
+    storage.local.set('quotaPage.autoLoad', value);
+    expect(readQuotaAutoLoad()).toBe(false);
+  });
+
+  test('defaults to off and tolerates writes without storage access', () => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('Storage access denied');
+      },
+    });
+    expect(readQuotaAutoLoad()).toBe(false);
+    expect(() => writeQuotaAutoLoad(true)).not.toThrow();
   });
 });

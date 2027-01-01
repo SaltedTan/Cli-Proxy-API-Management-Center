@@ -7,7 +7,7 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   width: 100%;
   min-width: 0;
 }
@@ -17,7 +17,7 @@
 .workbench {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -43,7 +43,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 6px 10px;
   min-width: 0;
 }
 
@@ -51,9 +51,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 340px;
+  flex: 1 1 180px;
+  max-width: 320px;
   min-width: 0;
-  height: 36px;
+  height: 34px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: var(--bg-secondary);
@@ -123,19 +124,20 @@
 
 .viewControls {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: 100%;
 }
 
 .sort {
   flex: 0 0 auto;
-  min-width: 148px;
+  min-width: 108px;
   max-width: 100%;
 
   button[aria-haspopup='listbox'] {
-    height: 36px;
+    height: 34px;
     border-color: transparent;
     border-radius: 10px;
     background: transparent;
@@ -170,9 +172,9 @@
 .viewOption {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   height: 28px;
-  padding: 0 12px 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: $radius-full;
   background: none;
@@ -249,7 +251,7 @@
 
 @include mobile {
   .search {
-    flex: 1 1 220px;
+    max-width: none;
     height: 40px;
   }
 
@@ -264,7 +266,6 @@
 
   .viewControls {
     flex: 1 1 100%;
-    flex-wrap: wrap;
   }
 }
 
@@ -314,10 +315,4 @@
   letter-spacing: 0.02em;
   color: var(--text-tertiary);
   white-space: nowrap;
-}
-
-@include mobile {
-  .page {
-    gap: 16px;
-  }
 }

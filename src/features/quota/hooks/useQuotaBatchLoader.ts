@@ -14,7 +14,7 @@ import { captureQuotaCacheGeneration, commitIfQuotaCacheCurrent } from '@/stores
 import { getStatusFromError } from '@/utils/quota';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
 import type { QuotaFileEntry } from '../logic';
-import { QUOTA_ADAPTERS, getQuotaSetter, type QuotaCardState } from '../providers';
+import { QUOTA_ADAPTERS, getQuotaMap, getQuotaSetter, type QuotaCardState } from '../providers';
 import { enrichQuotaInBackground } from '../quotaEnrichment';
 import type { QuotaProviderType } from '../providers/types';
 
@@ -41,6 +41,9 @@ export function useQuotaBatchLoader() {
       try {
         const groups = new Map<QuotaProviderType, QuotaFileEntry[]>();
         targets.forEach((entry) => {
+          // Dashboard and quota page have separate loader refs but share in-flight entries.
+          const cache = getQuotaMap(QUOTA_ADAPTERS[entry.type]);
+          if (cache[getQuotaCacheKey(entry.file)]?.status === 'loading') return;
           const group = groups.get(entry.type) ?? [];
           group.push(entry);
           groups.set(entry.type, group);
@@ -61,6 +64,9 @@ export function useQuotaBatchLoader() {
               });
             });
 
+            // The store can retain Claude readings in the loading state. Capture its actual
+            // objects so a later removal or replacement also invalidates these results.
+            const loadingStates = getQuotaMap(adapter);
             const results = await Promise.all(
               entries.map(async ({ file }): Promise<BatchFetchResult> => {
                 const cacheKey = getQuotaCacheKey(file);
@@ -85,6 +91,7 @@ export function useQuotaBatchLoader() {
             setQuota((prev) => {
               const nextState = { ...prev };
               results.forEach((result) => {
+                if (prev[result.cacheKey] !== loadingStates[result.cacheKey]) return;
                 commitIfQuotaCacheCurrent(
                   cacheGeneration,
                   () => {

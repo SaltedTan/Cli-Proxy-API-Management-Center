@@ -17,6 +17,7 @@ import { useDashboardOverview } from './hooks/useDashboardOverview';
 import { LiveWire } from './components/LiveWire';
 import { Meter } from './components/Meter';
 import { Sparkline } from './components/Sparkline';
+import { DashboardQuotaSection } from './components/DashboardQuotaSection';
 import { ThroughputChart } from './components/ThroughputChart';
 import { RoutingPanel } from './components/RoutingPanel';
 import { ClientUsagePanel } from './components/ClientUsagePanel';
@@ -54,6 +55,7 @@ export function DashboardPage() {
     providers,
     credentials,
     authFiles,
+    filesGeneration,
     routing,
     clientUsage,
     clientKeyNames,
@@ -253,8 +255,15 @@ export function DashboardPage() {
             {heroMetaLine}
           </p>
           <div className={styles.heroActions} data-reveal>
-            <Link to="/ai-providers" className={styles.primaryAction}>
-              {t('dashboard.cta_manage_providers')}
+            <Link to="/quota" className={styles.primaryAction}>
+              <IconSidebarQuota size={15} aria-hidden="true" />
+              {t('nav.quota_management')}
+            </Link>
+            <Link to="/ai-providers" className={styles.ghostAction}>
+              {t('dashboard.cta_manage_providers')}{' '}
+              <span className={styles.linkArrow} aria-hidden="true">
+                →
+              </span>
             </Link>
             <Link to="/logs" className={styles.ghostAction}>
               {t('dashboard.cta_inspect_logs')}{' '}
@@ -348,6 +357,16 @@ export function DashboardPage() {
           </article>
         ))}
       </section>
+
+      {/* ---------- Quota capacity ---------- */}
+      <WidgetErrorBoundary name={t('nav.quota_management')}>
+        <DashboardQuotaSection
+          key={filesGeneration}
+          authFiles={authFiles}
+          filesGeneration={filesGeneration}
+          connected={connected}
+        />
+      </WidgetErrorBoundary>
 
       {/* ---------- Traffic ---------- */}
       <section className={styles.section} ref={trafficRef}>

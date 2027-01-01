@@ -30,6 +30,7 @@
 import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
+import { InfoTip } from '@/components/ui/Tooltip';
 import type { ResolvedTheme } from '@/types';
 import { formatInstantShort, formatInstantWeekday, formatRelativeInstant } from '@/utils/quota';
 import {
@@ -164,6 +165,16 @@ function SummaryCell({
     1 + summary.weighted.length + (sessionPending ? 1 : 0) + summary.models.length
   );
   const cellStyle = { '--pool-count': poolCount } as CSSProperties;
+  const weightedLines = [
+    ...(headline?.weighting ? [headline] : []),
+    ...summary.weighted,
+    ...summary.models.filter((model) => model.line.weighting).map((model) => model.line),
+  ];
+  const hasWeightedPool = weightedLines.length > 0 || sessionPending;
+  const assumedCount = weightedLines.reduce(
+    (max, line) => Math.max(max, line.weighting?.assumed ?? 0),
+    0
+  );
 
   return (
     <article
@@ -193,9 +204,12 @@ function SummaryCell({
 
       <div className={styles.pools}>
         <div className={styles.pool}>
-          <div className={styles.headlineLabel}>
-            {headline?.label ?? t('quota_management.summary_not_loaded')}
-          </div>
+          <PoolHeading
+            label={headline?.label ?? t('quota_management.summary_not_loaded')}
+            scaleHint={
+              headline?.weighting ? weightingScaleHint(t, provider, headline.id) : undefined
+            }
+          />
           <div className={styles.figure}>
             <span className={styles.total}>{formatPercent(total)}</span>
             <span className={styles.capacity}>
@@ -208,9 +222,7 @@ function SummaryCell({
             weights={headline?.weighting?.weights}
             label={segmentsLabel(t, provider, headline, segments.length)}
           />
-          {headline?.weighting && (
-            <WeightingNotes provider={provider} line={headline} notLoaded={notLoaded} />
-          )}
+          <CountNote textKey="quota_management.summary_pro_units_gated" count={headline?.gated ?? 0} />
 
           {(group.unavailable ?? 0) > 0 && (
             <div className={styles.unavailable}>
@@ -232,7 +244,6 @@ function SummaryCell({
             provider={provider}
             label={line.label}
             line={line}
-            notLoaded={notLoaded}
             now={now}
             locale={i18n.resolvedLanguage}
           />
@@ -242,7 +253,6 @@ function SummaryCell({
             provider={provider}
             label={t('claude_quota.five_hour')}
             line={null}
-            notLoaded={notLoaded}
             now={now}
             locale={i18n.resolvedLanguage}
           />
@@ -253,11 +263,24 @@ function SummaryCell({
             key={model.line.id}
             provider={provider}
             model={model}
-            notLoaded={notLoaded}
             locale={i18n.resolvedLanguage}
           />
         ))}
       </div>
+
+      {hasWeightedPool && (assumedCount > 0 || notLoaded > 0) && (
+        <div className={styles.cardFoot}>
+          <CountNote
+            textKey={
+              provider === 'codex'
+                ? 'quota_management.summary_plus_units_assumed'
+                : 'quota_management.summary_pro_units_assumed'
+            }
+            count={assumedCount}
+          />
+          <CountNote textKey="quota_management.summary_pro_units_not_loaded" count={notLoaded} />
+        </div>
+      )}
 
       {firstSecondary && (
         <div className={styles.secondary}>
@@ -307,6 +330,7 @@ function Segments({
       className={weights ? `${styles.segments} ${styles.segmentsWeighted}` : styles.segments}
       role="img"
       aria-label={label}
+      style={{ '--segment-count': Math.max(1, segments.length) } as CSSProperties}
     >
       {segments.map((remaining, index) => (
         <span
@@ -326,6 +350,30 @@ function Segments({
   );
 }
 
+const weightingScaleHint = (
+  t: TFunction,
+  provider: QuotaProviderType,
+  windowId: string
+): string =>
+  provider === 'codex'
+    ? t('quota_management.summary_plus_units_hint', { scale: formatCodexPlusUnitsScale(t) })
+    : t('quota_management.summary_pro_units_hint', {
+        scale: formatClaudeProUnitsScale(t, windowId),
+      });
+
+/** Pool label, with an InfoTip carrying the weighting scale instead of repeating prose below. */
+function PoolHeading({ label, scaleHint }: { label: string; scaleHint?: string }) {
+  if (!scaleHint) {
+    return <div className={styles.headlineLabel}>{label}</div>;
+  }
+  return (
+    <div className={styles.headlineLabelRow}>
+      <span className={styles.headlineLabel}>{label}</span>
+      <InfoTip content={scaleHint} label={label} />
+    </div>
+  );
+}
+
 /**
  * A pool counted in weighted units rather than 100% per credential: Claude's
  * 5-hour limit in Pro sessions, or Codex's account windows in Plus units, so a
@@ -338,23 +386,22 @@ function WeightedBlock({
   provider,
   label,
   line,
-  notLoaded,
   now,
   locale,
 }: {
   provider: QuotaProviderType;
   label: string;
   line: ProviderSummaryLine | null;
-  notLoaded: number;
   now: number;
   locale?: string;
 }) {
   const { t } = useTranslation();
   const isSessionLead =
     line === null || line.id === CLAUDE_SESSION_WINDOW_ID || line.id === CODEX_SESSION_WINDOW_ID;
+  const scaleHint = weightingScaleHint(t, provider, line?.id ?? CLAUDE_SESSION_WINDOW_ID);
   return (
     <div className={isSessionLead ? `${styles.pool} ${styles.poolLead}` : styles.pool}>
-      <div className={styles.headlineLabel}>{label}</div>
+      <PoolHeading label={label} scaleHint={scaleHint} />
       <div className={styles.figure}>
         <span className={styles.total}>{formatPercent(line?.totalRemaining ?? null)}</span>
         {line && (
@@ -375,55 +422,8 @@ function WeightedBlock({
         </div>
       )}
       {line?.nextResetMs != null && <ResetLine atMs={line.nextResetMs} now={now} locale={locale} />}
-      <WeightingNotes provider={provider} line={line} notLoaded={notLoaded} />
-    </div>
-  );
-}
-
-/**
- * The unit a weighted pool counts in — Pro for Claude, Plus for Codex; how many
- * credentials it counts as empty because their 7-day limit is used up, and how
- * many it had to guess a weight for; and how many it leaves out until they load.
- * With no line yet, it is the session pool's placeholder.
- */
-function WeightingNotes({
-  provider,
-  line,
-  notLoaded,
-}: {
-  provider: QuotaProviderType;
-  line: ProviderSummaryLine | null;
-  notLoaded: number;
-}) {
-  const { t } = useTranslation();
-  if (provider === 'codex') {
-    return (
-      <>
-        <div className={styles.weightScale}>
-          {t('quota_management.summary_plus_units_hint', { scale: formatCodexPlusUnitsScale(t) })}
-        </div>
-        <CountNote textKey="quota_management.summary_pro_units_gated" count={line?.gated ?? 0} />
-        <CountNote
-          textKey="quota_management.summary_plus_units_assumed"
-          count={line?.weighting?.assumed ?? 0}
-        />
-        <CountNote textKey="quota_management.summary_pro_units_not_loaded" count={notLoaded} />
-      </>
-    );
-  }
-  const scale = formatClaudeProUnitsScale(t, line?.id ?? CLAUDE_SESSION_WINDOW_ID);
-  return (
-    <>
-      <div className={styles.weightScale}>
-        {t('quota_management.summary_pro_units_hint', { scale })}
-      </div>
       <CountNote textKey="quota_management.summary_pro_units_gated" count={line?.gated ?? 0} />
-      <CountNote
-        textKey="quota_management.summary_pro_units_assumed"
-        count={line?.weighting?.assumed ?? 0}
-      />
-      <CountNote textKey="quota_management.summary_pro_units_not_loaded" count={notLoaded} />
-    </>
+    </div>
   );
 }
 
@@ -444,18 +444,15 @@ function CountNote({ textKey, count }: { textKey: string; count: number }) {
  * say about it: how many credentials could serve the model right now, and how
  * many are projected to stop before their refill (by any window, not just the
  * model's own — see laneModel.ts). A credential out of its 7-day limit counts
- * as empty in the pool, as in the proxy's own Fable figure. A weighted limit
- * (Claude's Fable, in Pro weeks) carries the notes of the other weighted pools.
+ * as empty in the pool, as in the proxy's own Fable figure.
  */
 function ModelBlock({
   provider,
   model,
-  notLoaded,
   locale,
 }: {
   provider: QuotaProviderType;
   model: ProviderModelSummary;
-  notLoaded: number;
   locale?: string;
 }) {
   const { t } = useTranslation();
@@ -477,15 +474,10 @@ function ModelBlock({
 
   return (
     <div className={styles.pool}>
-      <div className={styles.modelHead}>
-        <span className={styles.headlineLabel}>{line.label}</span>
-        {model.carrying > 0 && (
-          <span className={styles.modelServing}>
-            <span className={`${styles.mark} ${servingClass}`} aria-hidden="true" />
-            {servingText}
-          </span>
-        )}
-      </div>
+      <PoolHeading
+        label={line.label}
+        scaleHint={line.weighting ? weightingScaleHint(t, provider, line.id) : undefined}
+      />
       <div className={styles.figure}>
         <span className={styles.total}>{total}</span>
         <span className={styles.capacity}>
@@ -497,10 +489,12 @@ function ModelBlock({
         weights={line.weighting?.weights}
         label={segmentsLabel(t, provider, line, line.segments.length)}
       />
-      {line.weighting ? (
-        <WeightingNotes provider={provider} line={line} notLoaded={notLoaded} />
-      ) : (
-        <CountNote textKey="quota_management.summary_pro_units_gated" count={line.gated ?? 0} />
+      <CountNote textKey="quota_management.summary_pro_units_gated" count={line.gated ?? 0} />
+      {model.carrying > 0 && (
+        <div className={styles.modelServing}>
+          <span className={`${styles.mark} ${servingClass}`} aria-hidden="true" />
+          {servingText}
+        </div>
       )}
       {(model.serving > 0 || model.partial > 0) && (
         <div className={styles.modelOutlook}>

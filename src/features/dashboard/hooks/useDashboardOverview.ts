@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { authFilesApi } from '@/services/api';
-import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
+import { useAuthStore, useConfigStore, useModelsStore, useQuotaStore } from '@/stores';
 import { useApiKeyForModels } from '@/hooks/useApiKeysForModels';
 import { useProviderRecentRequests } from '@/components/providers/hooks/useProviderRecentRequests';
 import { ROUTING_POLL_INTERVAL_MS, useRoutingObservability } from './useRoutingObservability';
@@ -101,12 +101,14 @@ export const AUTH_FILES_POLL_INTERVAL_MS = ROUTING_POLL_INTERVAL_MS;
 /** A credential listing and when it arrived; traffic buckets are aligned by sample time. */
 interface AuthFilesSample {
   files: AuthFileItem[];
+  filesGeneration: number;
   sampledAt: number;
 }
 
 const readAuthFiles = async (): Promise<AuthFilesSample> => {
+  const filesGeneration = useQuotaStore.getState().cacheGeneration;
   const { files } = await authFilesApi.list();
-  return { files, sampledAt: Date.now() };
+  return { files, filesGeneration, sampledAt: Date.now() };
 };
 
 export const getProviderKeyCounts = (config: Config) => ({
@@ -383,6 +385,7 @@ export function useDashboardOverview() {
     providers,
     credentials,
     authFiles,
+    filesGeneration: authSample?.filesGeneration ?? null,
     routing,
     clientUsage,
     clientKeyNames,

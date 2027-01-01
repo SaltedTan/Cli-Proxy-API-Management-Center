@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { entryKey, idleQuotaEntries, quotaShortcut } from '@/features/quota/uiState';
 import { QUOTA_PAGE_SIZE } from '@/features/quota/constants';
 import {
   buildTabCounts,
@@ -271,5 +272,79 @@ describe('sortQuotaEntries', () => {
     const last = entries[entries.length - 1].file.name;
     const sorted = sortQuotaEntries(entries, 'soonest', resolver({ [last]: 1 }));
     expect(paginate(sorted, 1, 2).pageItems[0].file.name).toBe(last);
+  });
+});
+
+describe('quota auto-load targets', () => {
+  const entries = classifyQuotaFiles(FILES);
+  const emptyCache = () => undefined;
+
+  test('selects only missing and idle readings, preserving page order', () => {
+    const states = [undefined, 'idle', 'loading', 'error', 'success'] as const;
+    const targets = idleQuotaEntries(entries, (entry) => {
+      const status = states[entries.indexOf(entry)];
+      return status && { status };
+    });
+    expect(targets).toEqual(entries.slice(0, 2));
+    expect(idleQuotaEntries([], emptyCache)).toEqual([]);
+  });
+
+  test('skips attempted keys on ticks and returning pages, then permits a new session', () => {
+    const page = entries.slice(0, 2);
+    const attempted = new Set(page.map(entryKey));
+    expect(idleQuotaEntries([...page], emptyCache, attempted)).toEqual([]);
+    expect(idleQuotaEntries(entries.slice(1, 3), emptyCache, attempted)).toEqual([entries[2]]);
+    expect(attempted.size).toBe(2);
+    expect(idleQuotaEntries(page, emptyCache, new Set())).toEqual(page);
+  });
+
+  test('deduplicates the same credential but preserves providers and distinct auth indices', () => {
+    const devin = (authIndex: string): QuotaFileEntry => ({
+      type: 'devin',
+      file: file('shared.json', 'devin', { authIndex }),
+    });
+    const claude: QuotaFileEntry = { type: 'claude', file: file('shared.json', 'claude') };
+    const codex: QuotaFileEntry = { type: 'codex', file: file('shared.json', 'codex') };
+    const page = [devin('1'), devin('1'), devin('2'), claude, codex];
+    expect(idleQuotaEntries(page, emptyCache)).toEqual([devin('1'), devin('2'), claude, codex]);
+    expect(
+      idleQuotaEntries(page, emptyCache, new Set([entryKey(claude), entryKey(devin('1'))]))
+    ).toEqual([devin('2'), codex]);
+  });
+});
+
+describe('quota keyboard shortcuts', () => {
+  const event = {
+    key: 'r',
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    isComposing: false,
+    defaultPrevented: false,
+    repeat: false,
+  };
+
+  test('only handles slash and r', () => {
+    expect(quotaShortcut(event, { tagName: 'BUTTON', isContentEditable: false })).toBe('refresh');
+    expect(quotaShortcut({ ...event, key: '/' }, null)).toBe('search');
+    expect(quotaShortcut({ ...event, key: 'q' }, null)).toBeNull();
+  });
+
+  test.each(['r', '/'])('leaves %s alone in editors and modified or handled events', (key) => {
+    const input = { ...event, key };
+    for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA']) {
+      expect(quotaShortcut(input, { tagName, isContentEditable: false })).toBeNull();
+    }
+    expect(quotaShortcut(input, { tagName: 'DIV', isContentEditable: true })).toBeNull();
+    for (const flag of [
+      'ctrlKey',
+      'metaKey',
+      'altKey',
+      'repeat',
+      'isComposing',
+      'defaultPrevented',
+    ]) {
+      expect(quotaShortcut({ ...input, [flag]: true }, null)).toBeNull();
+    }
   });
 });

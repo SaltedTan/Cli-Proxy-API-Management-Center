@@ -8,15 +8,23 @@
  * 与同一个健康状态（health），所以一条凭证在哪个视图里说的都是同一件事。
  *
  * 保留的行为契约（重设计不改）：
- * - 现有提供商保持点击加载；Devin 首次可见时主动查询一次，不轮询；
+ * - 默认点击加载；Devin 首次可见时主动查询一次，开启自动加载后按页查询，不轮询；
  * - cacheGeneration 会话隔离 + request-id 去重（见 useQuotaBatchLoader）；
  * - 文件列表变化后按 provider 剪枝额度缓存（已删文件不残留）；
  * - useHeaderRefresh 单槽位：本页唯一注册者，全局刷新 = 重取文件列表。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { authFilesApi } from '@/services/api';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
 import { Button } from '@/components/ui/Button';
 import { CardLayoutSwitch } from '@/components/ui/CardLayoutSwitch';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -29,7 +37,7 @@ import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useNow } from '@/hooks/useNow';
 import { useRevealGroup } from '@/hooks/motion';
 import { useAuthStore, useQuotaStore, useThemeStore } from '@/stores';
-import type { AuthFileItem, ClaudeQuotaState, ResolvedTheme } from '@/types';
+import type { AuthFileItem, ResolvedTheme } from '@/types';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
 import { ProviderTabs } from '@/features/authFiles/components/ProviderTabs';
 import { QuotaHeader } from './components/QuotaHeader';
@@ -37,7 +45,7 @@ import { QuotaCard } from './components/QuotaCard';
 import { QuotaKpiStrip } from './components/QuotaKpiStrip';
 import { QuotaTimeline } from './components/QuotaTimeline';
 import { QuotaLedger } from './components/QuotaLedger';
-import { QuotaSummaryStrip, type QuotaSummaryGroup } from './components/QuotaSummaryStrip';
+import { QuotaSummaryStrip } from './components/QuotaSummaryStrip';
 import {
   CARD_ENTRANCE_BUDGET_MS,
   QUOTA_CARD_LAYOUT_KEY,
@@ -59,9 +67,7 @@ import {
   type QuotaHealth,
   type QuotaHealthFilter,
 } from './health';
-import { credentialBlockFromAuthFile, ledgerPausesFromCooldowns } from './laneModel';
 import { createListingLoader } from './listingLoader';
-import { summarizeProvider, type LedgerSnapshot } from './ledgerModel';
 import { maskEmailsInText } from './maskEmail';
 import {
   buildTabCounts,
@@ -75,7 +81,6 @@ import {
 } from './logic';
 import { nextRecoveryMs } from './resetSchedule';
 import { QUOTA_ADAPTERS, getQuotaSetter, type QuotaCardState } from './providers';
-import { hasClaudeUsageData } from './providers/claude/data';
 import {
   codexCreditOverageKey,
   countCodexCreditOverageKeys,
@@ -84,15 +89,22 @@ import type { QuotaProviderType } from './providers/types';
 import { useDevinQuotaAutoLoad } from './providers/devin/useDevinQuotaAutoLoad';
 import { useQuotaActions } from './hooks/useQuotaActions';
 import { useQuotaBatchLoader } from './hooks/useQuotaBatchLoader';
-import { readQuotaUiState, writeQuotaUiState } from './uiState';
+import { useQuotaByType } from './hooks/useQuotaByType';
+import { buildLedgerSnapshots, countLoadedQuotas, summarizeQuotaEntries } from './summaryGroups';
+import {
+  entryKey,
+  idleQuotaEntries,
+  quotaShortcut,
+  readQuotaAutoLoad,
+  readQuotaUiState,
+  writeQuotaAutoLoad,
+  writeQuotaUiState,
+} from './uiState';
 import styles from './QuotaPage.module.scss';
 
 const TAB_IDS: string[] = ['all', ...QUOTA_TAB_ORDER];
 const SKELETON_CARD_COUNT = 6;
 const SKELETON_ROW_COUNT = 5;
-
-/** One identity for the React key, the expanded-card set, the snapshots and the health lookup. */
-const entryKey = (entry: QuotaFileEntry) => `${entry.type}:${getQuotaCacheKey(entry.file)}`;
 
 const VIEW_ICONS = { ledger: IconRows3, cards: IconGrid3x3, timeline: IconTimer } as const;
 
@@ -105,6 +117,7 @@ const UNLOADED_HEALTH: QuotaHealth = {
 
 export function QuotaPage() {
   const { t } = useTranslation();
+  const isCurrentLayer = usePageTransitionLayer()?.isCurrentLayer ?? true;
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const resolvedTheme: ResolvedTheme = useThemeStore((state) => state.resolvedTheme);
 
@@ -117,6 +130,7 @@ export function QuotaPage() {
   );
   const [view, setView] = useState<QuotaViewMode>(() => readQuotaUiState()?.view ?? 'ledger');
   const [showEmails, setShowEmails] = useState(() => readQuotaUiState()?.showEmails ?? false);
+  const [autoLoad, setAutoLoad] = useState(readQuotaAutoLoad);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [layout, setLayout] = useState<CardLayout>(() =>
@@ -168,7 +182,7 @@ export function QuotaPage() {
     void loadFiles({ background: true });
   }, [loadFiles]);
 
-  useHeaderRefresh(loadFiles);
+  useHeaderRefresh(loadFiles, isCurrentLayer);
 
   useEffect(() => {
     void loadFiles();
@@ -180,44 +194,7 @@ export function QuotaPage() {
   /* ---------- 额度缓存 ----------
    * 排在归类/排序之前：「最快恢复优先」要读它算排序键。 */
 
-  const antigravityQuota = useQuotaStore((state) => state.antigravityQuota);
-  const claudeQuota = useQuotaStore((state) => state.claudeQuota);
-  const codexQuota = useQuotaStore((state) => state.codexQuota);
-  const devinQuota = useQuotaStore((state) => state.devinQuota);
-  const kimiQuota = useQuotaStore((state) => state.kimiQuota);
-  const copilotQuota = useQuotaStore((state) => state.copilotQuota);
-  const googleUltraQuota = useQuotaStore((state) => state.googleUltraQuota);
-  const metaQuota = useQuotaStore((state) => state.metaQuota);
-  const pluginQuota = useQuotaStore((state) => state.pluginQuota);
-  const xaiQuota = useQuotaStore((state) => state.xaiQuota);
-
-  const quotaByType = useMemo<Record<QuotaProviderType, Record<string, QuotaCardState>>>(
-    () =>
-      ({
-        antigravity: antigravityQuota,
-        claude: claudeQuota,
-        codex: codexQuota,
-        devin: devinQuota,
-        kimi: kimiQuota,
-        copilot: copilotQuota,
-        'google-ultra': googleUltraQuota,
-        meta: metaQuota,
-        plugin: pluginQuota,
-        xai: xaiQuota,
-      }) as unknown as Record<QuotaProviderType, Record<string, QuotaCardState>>,
-    [
-      antigravityQuota,
-      claudeQuota,
-      codexQuota,
-      devinQuota,
-      kimiQuota,
-      copilotQuota,
-      googleUltraQuota,
-      metaQuota,
-      pluginQuota,
-      xaiQuota,
-    ]
-  );
+  const quotaByType = useQuotaByType();
 
   const getQuota = useCallback(
     (entry: QuotaFileEntry): QuotaCardState | undefined =>
@@ -249,39 +226,12 @@ export function QuotaPage() {
     [entries, tab, search]
   );
 
-  /* ---------- 账本快照 ----------
-   * 一条凭证的额度窗口摊平成账本读数（ledgerModel）。三个消费者共用：
-   * - 账本 / 汇总条 / 卡片节奏：只用成功加载的快照，并入代理的冷却（暂停）与
-   *   凭证可用性 —— 车道据此区分「仅暂停某模型」与「整个账号被暂停」；代理不会
-   *   选用已停用或不可用的凭证，缓存的额度仅供参考。
-   * - 健康状态：Claude 在刷新中 / 读取失败后仍保留上次观测，这些读数也算数，
-   *   所以刷新时凭证不会在状态之间跳变。 */
+  /* ---------- 账本快照（三个视图、汇总条与健康状态共用，见 summaryGroups） ---------- */
 
-  const { ledgerSnapshots, ledgerReadings } = useMemo(() => {
-    const snapshots = new Map<string, LedgerSnapshot>();
-    const readings = new Map<string, LedgerSnapshot>();
-    entries.forEach((entry) => {
-      const quota = quotaByType[entry.type][getQuotaCacheKey(entry.file)];
-      if (!quota) return;
-      const loaded = quota.status === 'success';
-      const retained =
-        entry.type === 'claude' &&
-        quota.status !== 'idle' &&
-        hasClaudeUsageData(quota as ClaudeQuotaState);
-      if (!loaded && !retained) return;
-      const reading = QUOTA_ADAPTERS[entry.type].ledger(quota, t);
-      readings.set(entryKey(entry), reading);
-      if (loaded) {
-        const pauses = ledgerPausesFromCooldowns(entry.file.cooldownSnapshot);
-        snapshots.set(entryKey(entry), {
-          ...reading,
-          pauses,
-          block: credentialBlockFromAuthFile(entry.file, pauses),
-        });
-      }
-    });
-    return { ledgerSnapshots: snapshots, ledgerReadings: readings };
-  }, [entries, quotaByType, t]);
+  const { ledgerSnapshots, ledgerReadings } = useMemo(
+    () => buildLedgerSnapshots(entries, quotaByType, t),
+    [entries, quotaByType, t]
+  );
 
   const snapshotFor = useCallback(
     (entry: QuotaFileEntry) => ledgerSnapshots.get(entryKey(entry)) ?? null,
@@ -382,26 +332,9 @@ export function QuotaPage() {
 
   // 汇总当前 tab + 搜索范围内的全部凭证（不受分页与状态过滤影响）：资金池是
   // 整个提供商的余量，按状态筛出几条凭证时它不该跟着缩水。
-  const summaryGroups = useMemo<QuotaSummaryGroup[]>(
-    () =>
-      QUOTA_TAB_ORDER.map((provider): QuotaSummaryGroup | null => {
-        const providerEntries = scopedEntries.filter((entry) => entry.type === provider);
-        if (providerEntries.length === 0) return null;
-        // 已加载与未加载的凭证都计入：不可用与额度是否加载无关。
-        const unavailable = providerEntries.filter(
-          (entry) =>
-            credentialBlockFromAuthFile(
-              entry.file,
-              ledgerPausesFromCooldowns(entry.file.cooldownSnapshot)
-            ) !== null
-        ).length;
-        return {
-          provider,
-          summary: summarizeProvider(providerEntries.map(snapshotFor), now),
-          unavailable,
-        };
-      }).filter((group): group is QuotaSummaryGroup => group !== null),
-    [scopedEntries, snapshotFor, now]
+  const summaryGroups = useMemo(
+    () => summarizeQuotaEntries(scopedEntries, ledgerSnapshots, now),
+    [scopedEntries, ledgerSnapshots, now]
   );
 
   const handleLayoutChange = useCallback((next: CardLayout) => {
@@ -424,10 +357,7 @@ export function QuotaPage() {
 
   // Page-wide, unlike the KPI strip: the header describes the whole credential set.
   const loadedCount = useMemo(
-    () =>
-      entries.filter(
-        (entry) => quotaByType[entry.type][getQuotaCacheKey(entry.file)]?.status === 'success'
-      ).length,
+    () => countLoadedQuotas(entries, quotaByType),
     [entries, quotaByType]
   );
 
@@ -462,13 +392,69 @@ export function QuotaPage() {
 
   const pendingRefreshRef = useRef<number | null>(null);
   const prevLoadingRef = useRef(loading);
+  const autoAttempts = useRef({ sessionGeneration, keys: new Set<string>() });
+  const canUseActions =
+    isCurrentLayer &&
+    !disableControls &&
+    !loading &&
+    !error &&
+    filesGeneration === sessionGeneration;
+  const unloadedOnPage = useMemo(
+    () => idleQuotaEntries(pageItems, getQuota),
+    [pageItems, getQuota]
+  );
+
+  const handleToggleAutoLoad = () => {
+    if (!autoLoad) {
+      unloadedOnPage.forEach((entry) => autoAttempts.current.keys.delete(entryKey(entry)));
+    }
+    setAutoLoad(!autoLoad);
+    writeQuotaAutoLoad(!autoLoad);
+  };
 
   // 刷新本页额度：先重取文件列表，待其落定（loading 下降沿）再批量拉当前页额度
   const handleRefreshPage = useCallback(() => {
-    if (disableControls) return;
+    if (disableControls || loading || batchLoading) return;
     pendingRefreshRef.current = sessionGeneration;
     void loadFiles();
-  }, [disableControls, loadFiles, sessionGeneration]);
+  }, [disableControls, loading, batchLoading, loadFiles, sessionGeneration]);
+
+  useEffect(() => {
+    if (!isCurrentLayer) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const shortcut = quotaShortcut(
+        event,
+        event.target instanceof HTMLElement ? event.target : null
+      );
+      if (!shortcut) return;
+      event.preventDefault();
+      if (shortcut === 'search') searchInputRef.current?.focus();
+      else handleRefreshPage();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleRefreshPage, isCurrentLayer]);
+
+  useEffect(() => {
+    if (autoAttempts.current.sessionGeneration !== sessionGeneration) {
+      autoAttempts.current = { sessionGeneration, keys: new Set() };
+    }
+    // Let a pending explicit refresh own the batch when the file list settles.
+    if (
+      !autoLoad ||
+      !canUseActions ||
+      batchLoading ||
+      pendingRefreshRef.current === sessionGeneration ||
+      sessionGeneration !== useQuotaStore.getState().cacheGeneration
+    ) {
+      return;
+    }
+    const attempted = autoAttempts.current.keys;
+    const targets = idleQuotaEntries(pageItems, getQuota, attempted);
+    if (!targets.length) return;
+    targets.forEach((entry) => attempted.add(entryKey(entry)));
+    void loadQuota(targets);
+  }, [autoLoad, batchLoading, canUseActions, getQuota, loadQuota, pageItems, sessionGeneration]);
 
   useEffect(() => {
     const wasLoading = prevLoadingRef.current;
@@ -496,24 +482,17 @@ export function QuotaPage() {
     }
   }, [disableControls, error, filesGeneration, loading, loadQuota, pageItems, sessionGeneration]);
 
-  useDevinQuotaAutoLoad(
-    pageItems,
-    disableControls ||
-      loading ||
-      batchLoading ||
-      Boolean(error) ||
-      filesGeneration !== sessionGeneration,
-    loadQuota
+  // Keep Devin's per-visit tracking current even when the mixed batch owns the request.
+  const loadDevinOnly = useCallback(
+    async (targets: QuotaFileEntry[]) => {
+      if (!autoLoad) await loadQuota(targets);
+    },
+    [autoLoad, loadQuota]
   );
-
-  const canUseActions = !disableControls && !loading && filesGeneration === sessionGeneration;
+  useDevinQuotaAutoLoad(pageItems, !canUseActions || batchLoading, loadDevinOnly);
 
   // The timeline has no per-row "click to load", so it offers the page's unloaded
   // credentials as one batch. Same loader, same guards, as "refresh all".
-  const unloadedOnPage = useMemo(
-    () => pageItems.filter((entry) => (getQuota(entry)?.status ?? 'idle') === 'idle'),
-    [pageItems, getQuota]
-  );
   const loadUnloadedOnPage = useCallback(() => {
     if (!canUseActions) return;
     void loadQuota(unloadedOnPage);
@@ -588,6 +567,8 @@ export function QuotaPage() {
         refreshing={loading || batchLoading}
         disableControls={disableControls}
         onRefreshPage={handleRefreshPage}
+        autoLoad={autoLoad}
+        onToggleAutoLoad={handleToggleAutoLoad}
         showEmails={showEmails}
         onToggleEmails={handleToggleEmails}
       />
@@ -623,6 +604,7 @@ export function QuotaPage() {
               ref={searchInputRef}
               className={styles.searchInput}
               type="search"
+              aria-keyshortcuts="/"
               value={search}
               onChange={(event) => handleSearchChange(event.target.value)}
               placeholder={t('quota_management.search_placeholder')}
@@ -820,7 +802,7 @@ function QuotaViewSwitch({
   const { t } = useTranslation();
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const step =
       event.key === 'ArrowRight' || event.key === 'ArrowDown'
         ? 1

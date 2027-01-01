@@ -269,13 +269,22 @@ describe('QuotaSummaryStrip', () => {
           now: NOW,
         })
       );
-    /** The 5-hour block's markup, from its label to its unit hint. */
+    /** The 5-hour block's markup, from its label until the next pool or card footer. */
     const sessionBlock = (markup: string) => {
       const start = markup.indexOf('5-hour limit');
-      return markup.slice(start, markup.indexOf('In Pro units', start));
+      const next = [
+        markup.indexOf('aria-expanded', start),
+        markup.indexOf('counted as Pro', start),
+        markup.indexOf('not loaded yet, not counted', start),
+      ].filter((idx) => idx > start);
+      const end = next.length > 0 ? Math.min(...next) : markup.length;
+      return markup.slice(start, end);
     };
-    /** The headline's markup, from the cell's top to its unit hint. */
-    const headlineBlock = (markup: string) => markup.slice(0, markup.indexOf('In Pro units'));
+    /** The headline's markup, from the cell's top until the 5-hour pool starts. */
+    const headlineBlock = (markup: string) => {
+      const end = markup.indexOf('5-hour limit');
+      return end > -1 ? markup.slice(0, end) : markup;
+    };
     const count = (markup: string, text: string) => markup.split(text).length - 1;
 
     test('reads in Pro sessions, right after the headline and never folded', () => {
@@ -287,7 +296,9 @@ describe('QuotaSummaryStrip', () => {
       );
       expect(markup).toContain('2080%');
       expect(markup).toContain('of 2600%');
-      expect(markup).toContain('In Pro units: Pro 100% · Team 125% · Max 5x 500% · Max 20x 2000%');
+      expect(markup).toContain(
+        'hidden="">In Pro units: Pro 100% · Team 125% · Max 5x 500% · Max 20x 2000%</span>'
+      );
       expect(markup).toContain(
         'aria-label="2080% of 2600% remaining across 3 credentials, in Pro 5-hour units"'
       );
@@ -301,7 +312,7 @@ describe('QuotaSummaryStrip', () => {
 
       const headline = markup.indexOf(en.claude_quota.seven_day);
       const session = markup.indexOf(en.claude_quota.five_hour);
-      const folded = markup.indexOf('hidden=""');
+      const folded = markup.indexOf('id="quota-summary-claude-more"');
       expect(headline).toBeGreaterThan(-1);
       expect(session).toBeGreaterThan(headline);
       // The two scoped weekly windows still fold; the session pool is above the toggle.
@@ -393,8 +404,10 @@ describe('QuotaSummaryStrip', () => {
       expect(markup).toContain('1080%');
       expect(markup).toContain('of 2200%');
       expect(markup).toContain('2 counted as Pro (plan unknown)');
+      expect(count(markup, '2 counted as Pro (plan unknown)')).toBe(1);
       expect(markup).toContain('across 3 credentials, in Pro 5-hour units');
       expect(markup).toContain('1 not loaded yet, not counted');
+      expect(count(markup, '1 not loaded yet, not counted')).toBe(1);
     });
 
     test('draws only the credentials it counts, so the bar matches its capacity', () => {
@@ -427,7 +440,7 @@ describe('QuotaSummaryStrip', () => {
 
     test('weights the headline when the 5-hour limit is all a provider reports', () => {
       const markup = render(claude('plan_pro', 50, false), claude('plan_max20', 10, false));
-      expect(count(markup, '5-hour limit')).toBe(1);
+      expect(count(markup, '>5-hour limit<')).toBe(1);
       expect(markup).toContain('250%');
       expect(markup).toContain('of 2100%');
       expect(markup).toContain('across 2 credentials, in Pro 5-hour units');
@@ -538,7 +551,7 @@ describe('QuotaSummaryStrip', () => {
       expect(markup).toContain('2500%');
       expect(markup).toContain('of 3500%');
       expect(markup).toContain(
-        'In Plus units: Plus 100% · Team 100% · Pro 100 500% · Pro 200 1000% · Pro 500 2500%'
+        'hidden="">In Plus units: Plus 100% · Team 100% · Pro 100 500% · Pro 200 1000% · Pro 500 2500%</span>'
       );
       expect(markup).toContain(
         'aria-label="2500% of 3500% remaining across 2 credentials, in Plus weekly units"'
@@ -619,6 +632,7 @@ describe('ledger source contracts', () => {
     'utf8'
   );
   const page = readFileSync('src/features/quota/QuotaPage.tsx', 'utf8');
+  const summaryGroups = readFileSync('src/features/quota/summaryGroups.ts', 'utf8');
 
   test('row disclosure is a named, controlled toggle', () => {
     expect(ledger).toContain('aria-expanded={isExpanded}');
@@ -705,8 +719,11 @@ describe('ledger source contracts', () => {
   });
 
   test('page joins the proxy pauses and credential availability into ledger snapshots', () => {
-    expect(page).toContain('const pauses = ledgerPausesFromCooldowns(entry.file.cooldownSnapshot)');
-    expect(page).toContain('block: credentialBlockFromAuthFile(entry.file, pauses)');
+    expect(page).toContain('buildLedgerSnapshots(entries, quotaByType, t)');
+    expect(summaryGroups).toContain(
+      'const pauses = ledgerPausesFromCooldowns(entry.file.cooldownSnapshot)'
+    );
+    expect(summaryGroups).toContain('block: credentialBlockFromAuthFile(entry.file, pauses)');
   });
 
   test('ledger rows name a credential the proxy will not select', () => {
@@ -715,18 +732,17 @@ describe('ledger source contracts', () => {
     expect(ledger).toContain("t('quota_management.lane_unavailable_note')");
   });
 
-  test('only weighted summary bars drop the segment minimum width', () => {
-    const strip = readFileSync('src/features/quota/components/QuotaSummaryStrip.tsx', 'utf8');
-    const stripStyles = readFileSync(
-      'src/features/quota/components/QuotaSummaryStrip.module.scss',
-      'utf8'
+  test('sizes unloaded segments against the whole pool even beyond one page', () => {
+    const summary = summarizeProvider(Array(40).fill(null), NOW);
+    const markup = renderToStaticMarkup(
+      createElement(QuotaSummaryStrip, {
+        groups: [{ provider: 'codex', summary }],
+        resolvedTheme: 'light',
+        now: NOW,
+      })
     );
-    expect(strip).toContain(
-      'className={weights ? `${styles.segments} ${styles.segmentsWeighted}` : styles.segments}'
-    );
-    expect(stripStyles).toMatch(/\.segmentsWeighted \.segment \{\s*min-width: 0;\s*\}/);
-    // Unweighted bars keep their minimum, so an empty or unloaded segment stays visible.
-    expect(stripStyles).toMatch(/\n\.segment \{[^}]*min-width: 6px;/);
+    expect(markup).toContain('--segment-count:40');
+    expect(markup).toContain('of 4000%');
   });
 
   test('page defaults to the ledger and masks emails until asked', () => {
@@ -756,7 +772,7 @@ describe('ledger source contracts', () => {
     expect(kpi).toBeGreaterThan(pools);
     expect(toolbar).toBeGreaterThan(kpi);
     // Pools describe the whole provider: the status filter must not shrink them.
-    expect(page).toContain('scopedEntries.filter((entry) => entry.type === provider)');
+    expect(page).toContain('summarizeQuotaEntries(scopedEntries, ledgerSnapshots, now)');
   });
 });
 

@@ -5,7 +5,7 @@
  *
  * 只有一个池的提供商是一张小卡；Claude 这类多池提供商独占一行
  * （5 小时 / 7 天 / Fable 各一列），不再把三个池竖着摞成一根长条。
- * 卡面与下方 KPI 条、账本面板同一套外形（1px 描边、14px 圆角、同一底色）。
+ * 卡面与下方账本面板同一套外形（1px 描边、14px 圆角、同一底色）。
  * 遥测数字一律 tabular-nums。
  * ============================================================ */
 
@@ -25,12 +25,13 @@
 .cell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 13px 16px 14px;
+  padding: 11px 14px 12px;
   border: 1px solid var(--border-color);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow);
 }
 
 /* 多池提供商独占一行：各池等宽并排，脚注各自一行不折行。
@@ -92,7 +93,7 @@
 .pools {
   display: grid;
   grid-template-columns: repeat(var(--pool-count, 1), minmax(0, 1fr));
-  gap: 14px 24px;
+  gap: 10px 18px;
   min-width: 0;
 }
 
@@ -109,6 +110,13 @@
   order: -1;
 }
 
+.headlineLabelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
 .headlineLabel {
   min-width: 0;
   font-size: 11px;
@@ -122,7 +130,8 @@
 .figure {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 0 7px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -143,13 +152,14 @@
 
 .segments {
   display: flex;
-  gap: 3px;
+  // Large pools share the available width with their gaps, even in narrow cards.
+  gap: min(3px, calc(25% / var(--segment-count)));
   margin: 1px 0 2px;
 }
 
 .segment {
   flex: 1 1 0;
-  min-width: 6px;
+  min-width: min(6px, calc(75% / var(--segment-count)));
   height: 6px;
   overflow: hidden;
   border-radius: $radius-full;
@@ -196,7 +206,7 @@
 }
 
 .resetAbsolute {
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 
   &::before {
     content: '·';
@@ -283,12 +293,14 @@
   color: var(--text-tertiary);
 }
 
-/* Weighted pool (Claude's 5-hour limit in Pro sessions): the unit it counts in */
-.weightScale {
-  font-size: 11.5px;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
+/* 卡底共享说明行（未知套餐、尚未加载），避免在每个池下重复刷屏 */
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
 }
 
 /* 与账本车道同一套记号：圆 = 都可用，三角 = 部分 / 即将用尽，方块 = 都已暂停 */
@@ -392,7 +404,7 @@
 
 /* ---------- 窄容器：池逐个堆叠 ---------- */
 
-@container (max-width: 560px) {
+@container (max-width: 420px) {
   .pools {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -1,5 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { IconEye, IconEyeOff, IconRefreshCw } from '@/components/ui/icons';
+import {
+  IconCheckCircle2,
+  IconDownload,
+  IconEye,
+  IconEyeOff,
+  IconRefreshCw,
+} from '@/components/ui/icons';
 import { useCountUp } from '@/hooks/motion';
 import styles from './QuotaHeader.module.scss';
 
@@ -9,6 +15,8 @@ export type QuotaHeaderProps = {
   refreshing: boolean;
   disableControls: boolean;
   onRefreshPage: () => void;
+  autoLoad: boolean;
+  onToggleAutoLoad: () => void;
   /** 关闭时凭证名里的邮箱打码（截图 / 共享屏幕安全）。 */
   showEmails: boolean;
   onToggleEmails: () => void;
@@ -29,10 +37,17 @@ export function QuotaHeader(props: QuotaHeaderProps) {
     refreshing,
     disableControls,
     onRefreshPage,
+    autoLoad,
+    onToggleAutoLoad,
     showEmails,
     onToggleEmails,
   } = props;
   const { t } = useTranslation();
+  const emailLabel = t(
+    showEmails ? 'quota_management.hide_emails' : 'quota_management.show_emails'
+  );
+  const refreshLabel = t('quota_management.refresh_page_quotas');
+  const AutoLoadIcon = autoLoad ? IconCheckCircle2 : IconDownload;
   // 批量结果陆续落地时，「已加载」是页面上唯一滚动的数字
   const displayLoadedCount = useCountUp(loadedCount);
 
@@ -58,6 +73,8 @@ export function QuotaHeader(props: QuotaHeaderProps) {
         <button
           type="button"
           className={styles.secondaryAction}
+          aria-label={emailLabel}
+          title={emailLabel}
           aria-pressed={showEmails}
           onClick={onToggleEmails}
         >
@@ -66,16 +83,29 @@ export function QuotaHeader(props: QuotaHeaderProps) {
           ) : (
             <IconEye size={14} aria-hidden="true" />
           )}
-          {t(showEmails ? 'quota_management.hide_emails' : 'quota_management.show_emails')}
+          <span className={styles.emailLabel}>{emailLabel}</span>
+        </button>
+        <button
+          type="button"
+          className={styles.secondaryAction}
+          aria-pressed={autoLoad}
+          onClick={onToggleAutoLoad}
+        >
+          <AutoLoadIcon size={14} aria-hidden="true" />
+          {t('quota_management.auto_load')}
         </button>
         <button
           type="button"
           className={styles.primaryAction}
+          aria-label={refreshLabel}
+          aria-keyshortcuts="r"
+          title={refreshLabel}
           onClick={onRefreshPage}
           disabled={disableControls || refreshing}
         >
           <IconRefreshCw size={14} className={refreshing ? styles.spinning : undefined} />
-          {t('quota_management.refresh_page_quotas')}
+          <span className={styles.refreshLabel}>{refreshLabel}</span>
+          <span className={styles.shortRefresh}>{t('common.refresh')}</span>
         </button>
       </div>
     </header>

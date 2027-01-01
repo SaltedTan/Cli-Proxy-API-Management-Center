@@ -2,13 +2,14 @@
 
 /* 可视化配色与动效 tokens（--viz-*、--ease-out-strong、--dur-*）已提升到 themes.scss :root。 */
 .page {
+  container-type: inline-size;
   position: relative;
   max-width: 1120px;
   width: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: clamp(44px, 6.5vh, 76px);
+  gap: clamp(22px, 3vh, 34px);
 }
 
 /* ---------- 环境层（ambient）---------- */
@@ -21,7 +22,7 @@
 .ambient {
   position: absolute;
   inset: 0 -40px auto;
-  height: 560px;
+  height: 340px;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
@@ -34,7 +35,7 @@
   top: 0;
   left: 50%;
   width: min(960px, 96vw);
-  height: 480px;
+  height: 320px;
   transform: translateX(-50%);
   background: radial-gradient(
     ellipse 75% 70% at 50% 18%,
@@ -70,16 +71,16 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
-  gap: clamp($spacing-lg, 4vw, 56px);
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.85fr);
+  gap: clamp($spacing-md, 3vw, 40px);
   align-items: center;
-  padding-top: clamp($spacing-md, 3vh, 40px);
+  padding-top: clamp(8px, 1.5vh, 18px);
   /* 底部留出脉搏线的呼吸空间 */
-  padding-bottom: clamp(64px, 11vh, 120px);
+  padding-bottom: clamp(28px, 4.5vh, 48px);
 
-  @media (max-width: 900px) {
+  @media (max-width: 680px) {
     grid-template-columns: minmax(0, 1fr);
-    padding-bottom: clamp(48px, 8vh, 72px);
+    padding-bottom: clamp(24px, 4vh, 36px);
   }
 }
 
@@ -88,8 +89,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -10px;
-  height: clamp(88px, 15vh, 160px);
+  bottom: -4px;
+  height: clamp(48px, 7vh, 76px);
   z-index: 0;
   pointer-events: none;
 }
@@ -107,7 +108,7 @@
 /* 判词标题：文案来自实时状态，短，所以敢放大 */
 .heroTitle {
   margin: 0;
-  font-size: clamp(44px, 6.2vw, 80px);
+  font-size: clamp(26px, 3.4vw, 40px);
   line-height: 1.05;
   font-weight: 700;
   letter-spacing: -0.035em;
@@ -152,7 +153,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 11px 20px;
+  padding: 8px 15px;
   border-radius: $radius-full;
   font-size: 14px;
   font-weight: 600;
@@ -246,14 +247,10 @@
   display: flex;
   flex-direction: column;
   gap: $spacing-xs;
-  padding: clamp($spacing-lg, 2.5vw, 28px);
+  padding: clamp(14px, 1.8vw, 20px);
   border-radius: 20px;
-  border: 1px solid var(--glass-border);
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--bg-primary) 90%, transparent),
-    color-mix(in srgb, var(--bg-secondary) 74%, transparent)
-  );
+  border: 1px solid var(--border-primary);
+  background: var(--bg-primary);
   backdrop-filter: var(--glass-backdrop-filter);
   -webkit-backdrop-filter: var(--glass-backdrop-filter);
   box-shadow: var(--shadow-lg);
@@ -306,7 +303,7 @@
 /* 遥测数字统一等宽：这是 CLI 代理，mono 是它的母语 */
 .heroFigure {
   font-family: $font-mono;
-  font-size: clamp(42px, 5.6vw, 62px);
+  font-size: clamp(28px, 3.6vw, 40px);
   line-height: 1.05;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -378,13 +375,13 @@
   z-index: 1;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: $spacing-md;
+  gap: 12px;
 
-  @media (max-width: 900px) {
+  @container (max-width: 620px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  @media (max-width: 460px) {
+  @container (max-width: 380px) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -393,10 +390,11 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: $spacing-lg;
+  padding: 14px 16px;
   border-radius: 14px;
   border: 1px solid var(--border-color);
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow);
   transition: border-color $transition-fast;
 
   /* 左上角色签：语义色调由 --tile-accent 注入 */
@@ -409,7 +407,7 @@
     background: var(--tile-accent, var(--border-hover));
   }
 
-  /* 卡片不可点击，因此不抬升不投影——悬停只轻描边框辅助聚焦 */
+  /* 卡片不可点击，因此不抬升——悬停只轻描边框辅助聚焦 */
   @media (hover: hover) and (pointer: fine) {
     &:hover {
       border-color: var(--border-hover);
@@ -428,6 +426,7 @@
 }
 
 .statLabel {
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -435,7 +434,7 @@
 
 .statValue {
   font-family: $font-mono;
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -456,7 +455,7 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: $spacing-lg;
+  gap: 12px;
 }
 
 .sectionHead {
@@ -487,7 +486,7 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: clamp(22px, 2.6vw, 30px);
+  font-size: clamp(17px, 2vw, 22px);
   line-height: 1.18;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -499,10 +498,11 @@
   display: flex;
   flex-direction: column;
   gap: $spacing-md;
-  padding: clamp($spacing-lg, 2.4vw, 28px);
+  padding: clamp(14px, 1.8vw, 20px);
   border-radius: 16px;
   border: 1px solid var(--border-color);
-  background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow);
 }
 
 .panelHead {
@@ -662,7 +662,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: $spacing-md;
 
-  @media (max-width: 900px) {
+  @media (max-width: 760px) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -857,11 +857,11 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: $spacing-md;
 
-  @media (max-width: 900px) {
+  @container (max-width: 860px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  @include mobile {
+  @container (max-width: 570px) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -875,7 +875,8 @@
   padding: $spacing-md $spacing-lg;
   border-radius: 14px;
   border: 1px solid var(--border-color);
-  background: color-mix(in srgb, var(--bg-primary) 76%, transparent);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow);
   text-decoration: none;
   overflow: hidden;
   transition:
@@ -934,6 +935,7 @@
 }
 
 .ctaTitle {
+  overflow-wrap: anywhere;
   flex: 1;
   min-width: 0;
   font-size: 15px;
