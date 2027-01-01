@@ -25,7 +25,7 @@
   min-height: 100%;
   align-items: center;
   justify-content: center;
-  padding: 70px clamp(20px, 3vw, 48px) 40px;
+  padding: calc(var(--header-height) + 24px) clamp(18px, 2.5vw, 36px) 36px;
   background: var(--bg-secondary);
 }
 

@@ -1,7 +1,38 @@
 @use './variables.scss' as *;
 
+// 刷新 / 语言 / 主题 / 退出等图标按钮：移动端悬浮顶栏与桌面端侧栏底栏共用。
+@mixin utility-button($size: var(--floating-control-size)) {
+  width: $size;
+  height: $size;
+  min-width: $size;
+  padding: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-secondary);
+  border-color: transparent;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    color: var(--text-primary);
+    border-color: transparent;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+  }
+}
+
 :root {
-  --header-height: 80px;
+  // 桌面端没有悬浮顶栏，粘性元素与滚动定位无需避让；移动端见文末断点。
+  --header-height: 0px;
   --shell-gutter: 24px;
   --sidebar-panel-width: 216px;
   --sidebar-collapsed-width: 60px;
@@ -91,10 +122,7 @@
     }
 
     &:focus-visible {
-      outline: none;
-      box-shadow:
-        0 0 0 2px color-mix(in srgb, var(--primary-color) 24%, transparent),
-        4px 0 14px rgb(0 0 0 / 0.18);
+      outline: 2px solid var(--primary-color);
     }
   }
 
@@ -130,32 +158,7 @@
 
   .mobile-sidebar-actions .btn,
   .header-actions .btn {
-    width: var(--floating-control-size);
-    height: var(--floating-control-size);
-    min-width: var(--floating-control-size);
-    padding: 0;
-    border-radius: 11px;
-    background: transparent;
-    color: var(--text-secondary);
-    border-color: transparent;
-
-    > span {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 0;
-    }
-
-    &:hover {
-      background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-      color: var(--text-primary);
-      border-color: transparent;
-    }
-
-    &:focus-visible {
-      outline: none;
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 26%, transparent);
-    }
+    @include utility-button;
   }
 
   .mobile-menu-btn {
@@ -163,6 +166,13 @@
     flex-shrink: 0;
   }
 
+  svg {
+    display: block;
+  }
+}
+
+// 弹出菜单同时服务移动端顶栏（向下展开）与桌面端侧栏底栏（见 .sidebar-dock）。
+.utility-actions {
   .language-menu,
   .theme-menu {
     position: relative;
@@ -177,6 +187,7 @@
     right: 0;
     z-index: $z-dropdown + 2;
     border: 1px solid color-mix(in srgb, var(--border-color) 74%, transparent);
+    border-radius: $radius-lg;
     background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
     box-shadow: 0 20px 48px rgb(0 0 0 / 0.22);
     --glass-blur: 16px;
@@ -216,7 +227,7 @@
     &:focus-visible {
       outline: none;
       background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 22%, transparent);
+      box-shadow: 0 0 0 2px var(--primary-color);
     }
 
     &.active {
@@ -258,7 +269,7 @@
 
     &:focus-visible {
       outline: none;
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 22%, transparent);
+      box-shadow: 0 0 0 2px var(--primary-color);
     }
 
     &.active {
@@ -350,22 +361,22 @@
 }
 
 .sidebar {
+  --sidebar-pad-x: 10px;
+
+  // 桌面端不设 z-index：不建立层叠上下文，底栏弹层才能盖过悬浮折叠按钮和底部保存栏。
   position: relative;
-  z-index: $z-dropdown - 1;
   width: var(--sidebar-panel-width);
   height: 100vh;
-  padding: 14px 10px;
+  padding: 14px var(--sidebar-pad-x);
   display: flex;
   flex-direction: column;
   gap: $spacing-sm;
   flex-shrink: 0;
-  overflow-y: auto;
   background: var(--sidebar-bg, var(--bg-primary));
   border: 0;
   border-right: 1px solid color-mix(in srgb, var(--border-color) 78%, transparent);
   border-radius: 0;
   box-shadow: none;
-  scrollbar-width: none;
   transition:
     width $transition-normal,
     transform $transition-normal,
@@ -375,13 +386,10 @@
     height: 100dvh;
   }
 
-  &::-webkit-scrollbar {
-    display: none;
-  }
-
   &.collapsed {
+    --sidebar-pad-x: 8px;
+
     width: var(--sidebar-collapsed-width);
-    padding: 14px 8px;
 
     .sidebar-header {
       justify-content: center;
@@ -432,6 +440,23 @@
       padding-left: 0;
       border-left: 0;
     }
+
+    .sidebar-dock {
+      flex-direction: column;
+
+      > .btn,
+      > .language-menu,
+      > .theme-menu {
+        flex: 0 0 auto;
+        width: 100%;
+      }
+
+      .language-menu-popover,
+      .theme-menu-popover {
+        bottom: 0;
+        left: calc(100% + var(--sidebar-pad-x) + 8px);
+      }
+    }
   }
 
   .sidebar-header {
@@ -481,11 +506,72 @@
     white-space: nowrap;
   }
 
+  // 只有导航区滚动，底栏弹层才不会被裁切；负外边距让滚动区贴边，焦点环不被切掉。
   .nav-section {
     display: flex;
     flex-direction: column;
     gap: 10px;
     flex: 1;
+    min-height: 0;
+    margin: 0 calc(-1 * var(--sidebar-pad-x));
+    padding: 2px var(--sidebar-pad-x);
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  // 底栏：展开时横排，折叠时竖排。弹层以整条底栏为锚点，向上或向右展开。
+  .sidebar-dock {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    gap: 2px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+
+    .btn {
+      @include utility-button(32px);
+
+      // 均分宽度，并随侧栏宽度过渡一起伸缩
+      & {
+        flex: 1 1 0;
+        min-width: 0;
+        border-radius: 9px;
+      }
+    }
+
+    .language-menu,
+    .theme-menu {
+      position: static;
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .language-menu.open > .btn,
+    .theme-menu.open > .btn {
+      background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+      color: var(--text-primary);
+    }
+
+    .language-menu-popover,
+    .theme-menu-popover {
+      top: auto;
+      right: auto;
+      bottom: calc(100% + 8px);
+      left: 0;
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .btn:active {
+        transform: scale(0.94);
+      }
+    }
   }
 
   .nav-group {
@@ -500,7 +586,7 @@
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: color-mix(in srgb, var(--text-primary) 42%, transparent);
+    color: var(--text-tertiary);
     user-select: none;
   }
 
@@ -755,7 +841,7 @@
 .main-content {
   flex: 1 0 auto;
   min-height: 100%;
-  padding: 70px clamp(20px, 3vw, 48px) 40px;
+  padding: 24px clamp(18px, 2.5vw, 36px) 36px;
   display: flex;
   flex-direction: column;
   gap: $spacing-lg;
@@ -764,7 +850,7 @@
   &.main-content-logs {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 70px clamp(20px, 3vw, 48px) 24px;
+    padding: 20px clamp(18px, 2.5vw, 36px) 20px;
     overflow: hidden;
   }
 
@@ -826,9 +912,10 @@
       display: inline-flex;
     }
 
-    .language-menu-popover {
-      right: auto;
-      left: 0;
+    .language-menu-popover,
+    .theme-menu-popover {
+      max-height: calc(100dvh - var(--header-height));
+      overflow-y: auto;
     }
 
     .theme-menu-popover {
@@ -844,6 +931,7 @@
     .theme-card {
       width: 100%;
       min-width: 0;
+      padding-inline: 3px;
     }
 
     .theme-card-label {
@@ -896,26 +984,12 @@
       transform: translateX(0);
     }
 
-    &.collapsed {
-      width: var(--sidebar-panel-width);
-      padding: 14px 10px;
+    .sidebar-header {
+      display: none;
+    }
 
-      .sidebar-brand,
-      .nav-item {
-        justify-content: flex-start;
-      }
-
-      .nav-badge {
-        position: static;
-        min-width: 18px;
-        height: 18px;
-        margin-left: auto;
-        padding: 0 5px;
-        font-size: 10.5px;
-        color: var(--text-primary);
-        background: color-mix(in srgb, var(--text-primary) 9%, transparent);
-        box-shadow: none;
-      }
+    .nav-section {
+      margin-top: calc(var(--header-height) - 14px);
     }
   }
 
@@ -1000,8 +1074,8 @@
       animation: shellSidebarIn 560ms var(--ease-out-strong) 60ms both;
     }
 
-    .main-header .header-actions {
-      transform-origin: top right;
+    .sidebar .sidebar-dock {
+      transform-origin: bottom center;
       animation: shellChromeIn 460ms var(--ease-out-strong) 160ms both;
     }
 

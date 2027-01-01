@@ -17,26 +17,26 @@
 // 浅色主题（默认）：骨白羊皮纸
 :root {
   // 表面层级：侧栏 < 页面 < 卡片 < 浮层，逐层变亮
-  --bg-secondary: #efece5; // 页面背景（纸面）
-  --bg-primary: #fbfaf6; // 容器/卡片背景
-  --bg-tertiary: #e9e6de; // hover/次级背景
-  --bg-hover: #e3dfd6;
+  --bg-secondary: #ece8df; // 页面背景（纸面）
+  --bg-primary: #fdfcf9; // 容器/卡片背景
+  --bg-tertiary: #e6e2d8; // hover/次级背景
+  --bg-hover: #dfdacf;
   --bg-quinary: #f5f3ee;
   --bg-error-light: rgba(196, 58, 44, 0.08);
-  --sidebar-bg: #e8e5dd;
+  --sidebar-bg: #e5e1d7;
   --floating-surface: #ffffff;
   --floating-shadow: 0 12px 28px rgb(22 22 26 / 0.12);
 
   --text-primary: #16161a;
   --text-secondary: #4d4c52;
-  --text-tertiary: #6a6970;
+  --text-tertiary: #5c5b63;
   --text-quaternary: #a09ea4; // 仅装饰/禁用，不承载必读信息
   --text-muted: var(--text-tertiary);
 
-  --border-color: #e0dcd2; // 边框/分割线
+  --border-color: #dcd6ca; // 边框/分割线
   --border-secondary: var(--border-color);
-  --border-primary: #cdc8bc;
-  --border-hover: #bdb7aa;
+  --border-primary: #c9c2b4;
+  --border-hover: #b8b0a0;
 
   --primary-color: #0e3f66; // 普鲁士蓝
   --primary-hover: #15507f;
@@ -46,7 +46,7 @@
   --primary-contrast: #ffffff;
 
   --success-color: #1b7d52;
-  --quota-medium-color: #e0aa14;
+  --quota-medium-color: #895c05;
   --warning-color: #b45309;
   --error-color: #c43a2c;
   --danger-color: var(--error-color);
@@ -67,7 +67,7 @@
   --count-badge-bg: color-mix(in srgb, var(--primary-color) 10%, transparent);
   --count-badge-text: var(--primary-color);
 
-  --shadow: 0 1px 2px 0 rgb(22 22 26 / 0.05);
+  --shadow: 0 1px 2px 0 rgb(38 32 20 / 0.09);
   --shadow-lg: 0 10px 20px -4px rgb(22 22 26 / 0.1);
 
   --radius-md: 8px;
@@ -138,7 +138,7 @@
   --primary-contrast: #ffffff;
 
   --success-color: #1b7d52;
-  --quota-medium-color: #e0aa14;
+  --quota-medium-color: #895c05;
   --warning-color: #b45309;
   --error-color: #c43a2c;
   --danger-color: var(--error-color);
@@ -182,8 +182,8 @@
 
 // 深色主题：墨色底 + 深普鲁士蓝
 [data-theme='dark'] {
-  --bg-secondary: #151412; // 页面背景
-  --bg-primary: #16171b; // 容器/卡片背景
+  --bg-secondary: #101114; // 页面背景
+  --bg-primary: #17181d; // 容器/卡片背景
   --bg-tertiary: #1f2025; // hover/次级背景
   --bg-hover: #26272e;
   --bg-quinary: #121317;
